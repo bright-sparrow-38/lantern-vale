@@ -1,5 +1,9 @@
 # Lantern Vale — 4 REGIONS · 30 QUESTS · 12 CREATURES + DAILY
 
+![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000.svg)
+![rank](https://make.fun/badge/best-open-world-game-20261224-0000/bright-sparrow-38/lantern-vale/rank.svg)
+![reward](https://make.fun/badge/best-open-world-game-20261224-0000/bright-sparrow-38/lantern-vale/reward.svg)
+
 *Light every lantern in the vale.*
 
 An open-world lantern-keeping adventure in the browser. One continuous map
