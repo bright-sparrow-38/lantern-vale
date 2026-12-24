@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Vale — light every lantern in the vale</title>
+<meta name="description" content="An open-world lantern-keeping adventure: 4 regions, 30 quests, 12 creatures, a daily event. Ride the lantern deer across snow, bamboo, village and marsh.">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1d2733;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #game {
+    display: block;
+    border-radius: 10px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+    background: #bfe6f7;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800" aria-label="Lantern Vale game canvas"></canvas>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
