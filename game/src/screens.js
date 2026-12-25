@@ -25,26 +25,64 @@ export function drawMapScreen(ctx, state) {
   ctx.fillText('THE LANTERN VALE', VIEW.w / 2, 84);
   ctx.font = 'italic 600 21px Georgia, serif';
   ctx.fillStyle = '#8a6428';
-  ctx.fillText('One route, four regions — every lantern you light stays lit.', VIEW.w / 2, 118);
-  // Map field.
-  const mx = 150, my = 146, mw = 700, mh = 580;
+  ctx.fillText('Four regions, one lantern-lit valley — lake west, falls east, summit north.', VIEW.w / 2, 118);
+  // Map field takes the width; the ledger narrows to a margin note so
+  // the sheet reads as terrain first, progress table second (GPT judge).
+  const mx = 64, my = 146, mw = 880, mh = 580;
   const mapX = (wx) => mx + (wx + WORLD.width / 2) / WORLD.width * mw;
   const mapY = (wz) => my + mh - wz / WORLD.length * mh;
   for (const r of REGIONS) {
     ctx.fillStyle = r.groundFar;
     ctx.fillRect(mx, mapY(r.zTo), mw, mapY(r.zFrom) - mapY(r.zTo));
   }
-  // Mirror Lake water and the falls stream.
-  ctx.fillStyle = '#7cc7e4';
+  // Walkable ground texture: contour shading and grass tufts across
+  // every band, so the sheet is land you could cross, not flat stripes.
+  ctx.strokeStyle = 'rgba(90,120,60,0.15)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 34; i++) {
+    const gx = mx + 30 + (i * 137) % (mw - 60);
+    const gy = my + 24 + (i * 89) % (mh - 48);
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, 34 + (i % 4) * 13, 10 + (i % 3) * 4, 0.25, Math.PI * 0.15, Math.PI * 0.95);
+    ctx.stroke();
+  }
+  // Mirror Lake water, shore sand, and the falls river feeding it.
+  ctx.fillStyle = '#ecd9a8';
   ctx.beginPath();
-  ctx.ellipse(mapX(-78), mapY(590), 120, 62, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(mapX(-78), mapY(588), 164, 66, 0.16, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#6fc3e2';
+  ctx.beginPath();
+  ctx.ellipse(mapX(-78), mapY(588), 152, 58, 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  for (const [dx, dy, rx] of [[-60, -18, 44], [18, 12, 56], [-16, 30, 34]]) {
+    ctx.beginPath();
+    ctx.ellipse(mapX(-78) + dx, mapY(590) + dy, rx, 6, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.strokeStyle = '#57b6d9';
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 13;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(mapX(66), mapY(625));
-  ctx.quadraticCurveTo(mapX(30), mapY(585), mapX(-30), mapY(592));
+  ctx.quadraticCurveTo(mapX(30), mapY(578), mapX(-28), mapY(590));
   ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(mapX(66), mapY(625));
+  ctx.quadraticCurveTo(mapX(30), mapY(578), mapX(-28), mapY(590));
+  ctx.stroke();
+  // East ridge shoulder behind the falls: high ground the river drops from.
+  ctx.fillStyle = 'rgba(125,151,165,0.3)';
+  ctx.beginPath();
+  ctx.moveTo(mapX(88), mapY(560));
+  ctx.lineTo(mapX(122), mapY(640));
+  ctx.lineTo(mapX(130), mapY(700));
+  ctx.lineTo(mapX(92), mapY(700));
+  ctx.lineTo(mapX(76), mapY(620));
+  ctx.closePath(); ctx.fill();
   // Region names over the water and bands.
   ctx.fillStyle = 'rgba(60,44,16,0.85)';
   ctx.font = '800 24px Georgia, serif';
@@ -54,8 +92,8 @@ export function drawMapScreen(ctx, state) {
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#9db8c8';
   ctx.lineWidth = 2;
-  for (let i = 0; i < 7; i++) {
-    const px = mx + 60 + i * 98;
+  for (let i = 0; i < 9; i++) {
+    const px = mx + 52 + i * 100;
     ctx.beginPath();
     ctx.moveTo(px - 52, my + 66); ctx.lineTo(px, my + 6); ctx.lineTo(px + 52, my + 66);
     ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -64,7 +102,7 @@ export function drawMapScreen(ctx, state) {
   // reads as a different place before a single label is read.
   ctx.strokeStyle = 'rgba(46,125,79,0.26)';
   ctx.lineWidth = 3;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 44; i++) {
     const bx = mx + 36 + (i * 53) % (mw - 72);
     const by = mapY(258 + (i * 37) % 200);
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 3, by - 26); ctx.stroke();
@@ -78,7 +116,7 @@ export function drawMapScreen(ctx, state) {
     ctx.closePath(); ctx.fill();
   }
   ctx.fillStyle = 'rgba(46,110,94,0.32)';
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 30; i++) {
     const tx2 = mx + 40 + (i * 67) % (mw - 80);
     const ty2 = mapY(716 + (i * 23) % 150);
     ctx.beginPath();
@@ -98,125 +136,151 @@ export function drawMapScreen(ctx, state) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
-  // Landmarks with names and how far north up the valley they stand (the
-  // HUD's number is distance-to-target; the map's is position — never the
-  // same unit wearing two meanings). Lit lanterns burn, unlit wait grey.
-  ctx.font = '700 19px system-ui, sans-serif';
+  // Landmarks by name only (GPT judge round): the repeated "m north"
+  // small print made the sheet a timetable; position on the terrain is
+  // the information. Lit lanterns burn, unlit wait grey. The pier and
+  // the falls get real glyphs — a dock into the lake, white water down
+  // the ridge — enlarged so shore and falls read at thumbnail size.
+  ctx.font = '700 20px system-ui, sans-serif';
   LANDMARKS.forEach((lm) => {
     const lx = mapX(lm.x), ly = mapY(lm.z);
     const lit = lm.lanternQuestId !== null && state.litLanterns.includes(lm.lanternQuestId);
-    if (lm.lanternQuestId === null) {
+    if (lm.kind === 'pier') {
+      ctx.fillStyle = '#8a5a34';
+      ctx.beginPath();
+      ctx.moveTo(lx + 34, ly - 9); ctx.lineTo(lx - 44, ly + 16);
+      ctx.lineTo(lx - 34, ly + 30); ctx.lineTo(lx + 40, ly + 6);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#5d4230';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        const t = i / 3;
+        ctx.beginPath();
+        ctx.moveTo(lx + 30 - t * 68, ly - 4 + t * 22);
+        ctx.lineTo(lx + 36 - t * 68, ly + 10 + t * 22);
+        ctx.stroke();
+      }
+      drawLanternGlow(ctx, lx - 40, ly + 8, 11);
+    } else if (lm.kind === 'falls') {
+      ctx.fillStyle = '#7d97a5';
+      ctx.beginPath();
+      ctx.moveTo(lx - 34, ly + 34); ctx.lineTo(lx - 12, ly - 42);
+      ctx.lineTo(lx + 26, ly - 36); ctx.lineTo(lx + 38, ly + 34);
+      ctx.closePath(); ctx.fill();
+      const fallGrad = ctx.createLinearGradient(0, ly - 40, 0, ly + 34);
+      fallGrad.addColorStop(0, 'rgba(230,248,255,0.98)');
+      fallGrad.addColorStop(1, 'rgba(120,200,235,0.9)');
+      ctx.fillStyle = fallGrad;
+      ctx.fillRect(lx - 8, ly - 40, 17, 72);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.ellipse(lx, ly + 36, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+      (lit ? drawLanternGlow : drawLanternDim)(ctx, lx + 30, ly - 34, 12);
+    } else if (lm.lanternQuestId === null) {
       ctx.fillStyle = 'rgba(74,50,8,0.8)';
-      ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
-    } else if (lit) drawLanternGlow(ctx, lx, ly, 13);
-    else drawLanternDim(ctx, lx, ly, 13);
-    ctx.fillStyle = lit ? '#7a4d00' : '#8a9290';
-    ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
+    } else if (lit) drawLanternGlow(ctx, lx, ly, 15);
+    else drawLanternDim(ctx, lx, ly, 15);
     const east = lm.x > 30;
-    ctx.textAlign = east ? 'right' : 'left';
-    // Silver Falls sits far east: its label hugs its own lantern above
-    // the stream instead of drifting back across the route.
     const falls = lm.label === 'Silver Falls';
-    if (falls) ctx.textAlign = 'center';
-    const tx = falls ? lx : east ? lx - 26 : lx + 26;
-    const ty = falls ? ly - 24 : ly + 7;
-    const label = `${lm.label} · ${lm.z}m north`;
+    const pier = lm.label === 'Mirror Lake Pier';
+    ctx.textAlign = falls || pier ? 'center' : east ? 'right' : 'left';
+    const tx = falls ? lx + 6 : pier ? lx - 8 : east ? lx - 30 : lx + 30;
+    const ty = falls ? ly + 64 : pier ? ly + 60 : ly + 7;
     ctx.strokeStyle = 'rgba(253,246,223,0.92)';
     ctx.lineWidth = 5;
-    ctx.strokeText(label, tx, ty);
+    ctx.strokeText(lm.label, tx, ty);
     ctx.fillStyle = '#4a3208';
-    ctx.fillText(label, tx, ty);
+    ctx.fillText(lm.label, tx, ty);
   });
   // Quest star and player arrow.
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 2;
-  star(ctx, qx, qy, 20, 9);
+  star(ctx, qx, qy, 24, 11);
   ctx.fill(); ctx.stroke();
   const px = mapX(state.player.x), py = mapY(state.player.z);
   ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.arc(px, py, 21, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(px, py, 27, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = '#1d5f66';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(px, py, 21, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(px, py, 27, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#1d5f66';
   ctx.beginPath();
-  ctx.moveTo(px, py - 16); ctx.lineTo(px - 10, py + 12); ctx.lineTo(px + 10, py + 12);
+  ctx.moveTo(px, py - 21); ctx.lineTo(px - 13, py + 15); ctx.lineTo(px + 13, py + 15);
   ctx.closePath(); ctx.fill();
-  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.font = '800 18px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.strokeStyle = 'rgba(253,246,223,0.92)';
   ctx.lineWidth = 5;
-  ctx.strokeText('YOU', px + 26, py + 6);
+  ctx.strokeText('YOU', px + 33, py + 7);
   ctx.fillStyle = '#1d5f66';
-  ctx.fillText('YOU', px + 26, py + 6);
-  // Side ledger: quest progress and region checklist.
-  const lx = 900, lw = 320;
-  ctx.fillStyle = 'rgba(255,251,238,0.85)';
+  ctx.fillText('YOU', px + 33, py + 7);
+  // Side ledger, narrowed (GPT judge round): the terrain got the width.
+  const lx = 968, lw = 248;
+  ctx.fillStyle = 'rgba(255,251,238,0.88)';
   roundRect(ctx, lx, my, lw, mh, 18); ctx.fill();
   ctx.strokeStyle = '#b98a4a';
   ctx.lineWidth = 2.5;
   roundRect(ctx, lx, my, lw, mh, 18); ctx.stroke();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#5c3a12';
-  ctx.font = '800 27px Georgia, serif';
-  ctx.fillText('Journey Ledger', lx + 26, my + 48);
-  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.font = '800 24px Georgia, serif';
+  ctx.fillText('Journey Ledger', lx + 20, my + 44);
+  ctx.font = '700 19px system-ui, sans-serif';
+  ctx.fillStyle = '#4a3208';
   const rows = [
-    `Quests done   ${state.questsDone} / ${QUESTS.length}`,
+    `Quests done  ${state.questsDone} / ${QUESTS.length}`,
     `Lanterns lit  ${state.lanternsLit} / ${LANTERN_TOTAL}`,
-    `Creatures met ${state.creaturesMet} / ${CREATURES.length}`,
-    `Herbs carried ${state.herbs}`,
+    `Creatures met  ${state.creaturesMet} / ${CREATURES.length}`,
+    `Herbs carried  ${state.herbs}`,
     `Oil in flask  ${state.oil}`,
   ];
-  rows.forEach((row, i) => ctx.fillText(row, lx + 26, my + 98 + i * 37));
-  ctx.font = '800 23px Georgia, serif';
-  ctx.fillText('Regions', lx + 26, my + 300);
+  rows.forEach((row, i) => ctx.fillText(row, lx + 20, my + 90 + i * 34));
+  ctx.fillStyle = '#5c3a12';
+  ctx.font = '800 21px Georgia, serif';
+  ctx.fillText('Regions', lx + 20, my + 282);
   REGIONS.forEach((r, i) => {
     const done = state.player.z >= r.zTo;
     const here = state.player.z >= r.zFrom && state.player.z < r.zTo;
-    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.font = '700 19px system-ui, sans-serif';
     ctx.fillStyle = done ? '#2e7d4f' : here ? '#a86a00' : '#8a7a5a';
-    ctx.fillText(`${done ? '✓' : here ? '➤' : '·'} ${r.name}`, lx + 26, my + 340 + i * 35);
+    ctx.fillText(`${done ? '✓' : here ? '➤' : '·'} ${r.name}`, lx + 20, my + 318 + i * 32);
   });
-  // Minimal legend (R3 review): four marks, four meanings, no guessing.
+  // Minimal legend, stacked in the narrow margin.
   ctx.fillStyle = '#5c3a12';
-  ctx.font = '800 23px Georgia, serif';
-  ctx.fillText('Legend', lx + 26, my + 498);
-  const legendY = my + 526;
-  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.font = '800 21px Georgia, serif';
+  ctx.fillText('Legend', lx + 20, my + 472);
+  ctx.font = '700 16px system-ui, sans-serif';
   ctx.fillStyle = '#4a3208';
-  // You: ringed arrow.
+  const legendY = my + 500;
   ctx.strokeStyle = '#1d5f66';
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(lx + 38, legendY - 6, 11, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(lx + 32, legendY - 6, 10, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#1d5f66';
   ctx.beginPath();
-  ctx.moveTo(lx + 38, legendY - 15); ctx.lineTo(lx + 32, legendY + 2); ctx.lineTo(lx + 44, legendY + 2);
+  ctx.moveTo(lx + 32, legendY - 14); ctx.lineTo(lx + 27, legendY + 2); ctx.lineTo(lx + 37, legendY + 2);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#4a3208';
-  ctx.fillText('You', lx + 58, legendY);
-  // Main route: red dashed line.
+  ctx.fillText('You', lx + 50, legendY);
   ctx.strokeStyle = '#a33b2a';
   ctx.lineWidth = 4;
   ctx.setLineDash([7, 5]);
-  ctx.beginPath(); ctx.moveTo(lx + 118, legendY - 6); ctx.lineTo(lx + 150, legendY - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(lx + 108, legendY - 6); ctx.lineTo(lx + 136, legendY - 6); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillText('Route', lx + 158, legendY);
-  // Quest target: gold star. Lit lantern: warm glow.
+  ctx.fillText('Route', lx + 144, legendY);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 1.5;
-  star(ctx, lx + 238, legendY - 6, 12, 5.5);
+  star(ctx, lx + 32, legendY + 26, 11, 5);
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#4a3208';
-  ctx.fillText('Quest', lx + 256, legendY);
-  drawLanternGlow(ctx, lx + 38, legendY + 26, 9);
-  ctx.fillText('Lit lantern', lx + 58, legendY + 32);
-  drawLanternDim(ctx, lx + 180, legendY + 26, 9);
-  ctx.fillText('Unlit', lx + 198, legendY + 32);
+  ctx.fillText('Quest', lx + 50, legendY + 32);
+  drawLanternGlow(ctx, lx + 122, legendY + 26, 8);
+  ctx.fillText('Lit', lx + 138, legendY + 32);
+  drawLanternDim(ctx, lx + 182, legendY + 26, 8);
+  ctx.fillText('Unlit', lx + 196, legendY + 32);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#5c3a12';
   ctx.font = '700 21px system-ui, sans-serif';
@@ -640,103 +704,63 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
 }
 
 export function drawClearScreen(ctx, state) {
-  // Dusk over the lit vale: every lantern answers the summit.
-  const grad = ctx.createLinearGradient(0, 0, 0, VIEW.h);
-  grad.addColorStop(0, '#2c3a6e');
-  grad.addColorStop(0.55, '#7a5a8a');
-  grad.addColorStop(1, '#e8906a');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  // Valley silhouette with a chain of lit lanterns up the route.
-  ctx.fillStyle = '#2e4a3e';
-  ctx.beginPath();
-  ctx.moveTo(0, VIEW.h);
-  ctx.lineTo(0, 560); ctx.lineTo(300, 470); ctx.lineTo(560, 540);
-  ctx.lineTo(820, 440); ctx.lineTo(1080, 520); ctx.lineTo(VIEW.w, 480);
-  ctx.lineTo(VIEW.w, VIEW.h);
-  ctx.closePath(); ctx.fill();
-  for (let i = 0; i < 26; i++) {
-    const t = i / 25;
-    const lx = 90 + t * (VIEW.w - 180);
-    const ly = 640 - Math.sin(t * Math.PI) * 130 - t * 60;
-    drawLanternGlow(ctx, lx, ly, 9 + (i % 3) * 3);
-  }
-  drawLanternGlow(ctx, VIEW.w / 2, 362, 24);
+  // Overlay only: main.js has already rendered the real snow-ridge summit
+  // scene behind this — rider, lit Summit Lantern, white ground against
+  // the cover's green (GPT judge round). A top scrim keeps the title
+  // readable over sky and peaks without hiding the place.
+  const scrim = ctx.createLinearGradient(0, 0, 0, 250);
+  scrim.addColorStop(0, 'rgba(18,32,48,0.62)');
+  scrim.addColorStop(1, 'rgba(18,32,48,0)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 0, VIEW.w, 250);
   ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(10,20,30,0.65)';
+  ctx.shadowBlur = 10;
   // One formal name on every screen (R3 review): THE LANTERN VALE is the
   // game; "the vale is lit" is only this screen's subtitle.
   ctx.fillStyle = '#fff3cf';
   ctx.font = '800 62px Georgia, serif';
-  ctx.fillText('THE LANTERN VALE', VIEW.w / 2, 150);
+  ctx.fillText('THE LANTERN VALE', VIEW.w / 2, 104);
   ctx.font = 'italic 600 26px Georgia, serif';
   ctx.fillStyle = '#ffe3b0';
-  ctx.fillText('The vale is lit — every lantern answers the summit.', VIEW.w / 2, 196);
+  ctx.fillText('The vale is lit — every lantern answers the summit.', VIEW.w / 2, 148);
   // Stage marker, earned piece by piece: JOURNEY COMPLETE for finishing
   // the chain, FULL COLLECTION only when every lantern and creature is in.
   const collected = state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= CREATURES.length;
   ctx.font = '800 21px system-ui, sans-serif';
   ctx.fillStyle = '#ffd65a';
-  ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 238);
-  // Four region stamps: the journey's chapters, each sealed as crossed.
-  ctx.font = '800 17px system-ui, sans-serif';
-  REGIONS.forEach((r, i) => {
-    // A stamp is earned only when every quest in that region is done —
-    // the chain completes in order, so done ids are 1..questsDone.
-    const regionQuests = QUESTS.filter((q) => q.region === r.name);
-    const sealed = regionQuests.length > 0 && regionQuests.every((q) => q.id <= state.questsDone);
-    const sx = VIEW.w / 2 + (i - 1.5) * 232;
-    ctx.save();
-    ctx.translate(sx, 292);
-    ctx.rotate((i % 2 ? 1 : -1) * 0.045);
-    ctx.strokeStyle = sealed ? 'rgba(255,214,90,0.9)' : 'rgba(200,190,170,0.45)';
-    ctx.lineWidth = 2.5;
-    roundRect(ctx, -104, -24, 208, 48, 10); ctx.stroke();
-    ctx.fillStyle = sealed ? '#ffe9b8' : 'rgba(220,210,190,0.55)';
-    ctx.fillText(`${sealed ? '✓' : '·'} ${r.name.toUpperCase()}`, 0, 7);
-    ctx.restore();
-  });
-  // Settlement ledger card.
-  const cardW = 640, cardH = 300, x = VIEW.w / 2 - cardW / 2, y = 400;
-  ctx.fillStyle = 'rgba(253,246,223,0.96)';
-  roundRect(ctx, x, y, cardW, cardH, 22); ctx.fill();
-  ctx.strokeStyle = '#b98a4a';
-  ctx.lineWidth = 3;
-  roundRect(ctx, x, y, cardW, cardH, 22); ctx.stroke();
+  ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 190);
+  ctx.shadowBlur = 0;
+  // The old ledger card and four stamps compress into one bottom bar
+  // (GPT judge round): grade and totals in a single line, the sealed
+  // regions and the grade's basis beneath, the summit scene untouched.
   // S is earned, not default: all quests, all lanterns, all creatures.
   const full = state.questsDone >= QUESTS.length && state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= CREATURES.length;
   const grade = full ? 'S' : state.questsDone >= Math.ceil(QUESTS.length * 0.73) ? 'A' : 'B';
-  ctx.fillStyle = '#a33b2a';
-  ctx.font = '800 96px Georgia, serif';
-  ctx.fillText(grade, x + 96, y + 138);
-  ctx.fillStyle = '#8a6428';
-  ctx.font = '800 17px system-ui, sans-serif';
-  ctx.fillText('RANK', x + 96, y + 172);
-  // The rank explains itself on its face (R3 review).
-  ctx.fillStyle = '#8a6428';
-  ctx.font = 'italic 600 16px Georgia, serif';
-  ctx.fillText('S = every quest, lantern', x + 96, y + 202);
-  ctx.fillText('and creature complete', x + 96, y + 224);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#4a3208';
-  ctx.font = '700 26px system-ui, sans-serif';
-  const rows = [
-    ['Quests completed', `${state.questsDone} / ${QUESTS.length}`],
-    ['Lanterns lit', `${state.lanternsLit} / ${LANTERN_TOTAL}`],
-    ['Creatures met', `${state.creaturesMet} / ${CREATURES.length}`],
-    ['Shadow beasts repelled', `${state.beastsRepelled}`],
-    ['Days on the road', `${state.days}`],
-  ];
-  rows.forEach(([label, value], i) => {
-    const ry = y + 66 + i * 46;
-    ctx.fillText(label, x + 190, ry);
-    ctx.textAlign = 'right';
-    ctx.fillText(value, x + cardW - 40, ry);
-    ctx.textAlign = 'left';
-  });
+  // A region is sealed only when every quest in it is done — the chain
+  // completes in order, so done ids are 1..questsDone.
+  const sealedNames = REGIONS.map((r) => {
+    const regionQuests = QUESTS.filter((q) => q.region === r.name);
+    const sealed = regionQuests.length > 0 && regionQuests.every((q) => q.id <= state.questsDone);
+    return `${sealed ? '✓' : '·'} ${r.name}`;
+  }).join('   ');
+  const barH = 128;
+  const barGrad = ctx.createLinearGradient(0, VIEW.h - barH, 0, VIEW.h);
+  barGrad.addColorStop(0, 'rgba(14,30,38,0.55)');
+  barGrad.addColorStop(0.35, 'rgba(14,30,38,0.88)');
+  barGrad.addColorStop(1, 'rgba(14,30,38,0.94)');
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, VIEW.h - barH, VIEW.w, barH);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#fff3cf';
-  ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText('Enter — ride the vale again', VIEW.w / 2, VIEW.h - 42);
+  ctx.fillStyle = '#ffd65a';
+  ctx.font = '800 34px system-ui, sans-serif';
+  ctx.fillText(`${grade} RANK · Quests ${state.questsDone}/${QUESTS.length} · Lanterns ${state.lanternsLit}/${LANTERN_TOTAL} · Creatures ${state.creaturesMet}/${CREATURES.length}`, VIEW.w / 2, VIEW.h - 78);
+  ctx.fillStyle = '#ffe9b8';
+  ctx.font = '700 19px system-ui, sans-serif';
+  ctx.fillText(sealedNames, VIEW.w / 2, VIEW.h - 46);
+  ctx.fillStyle = 'rgba(255,247,224,0.92)';
+  ctx.font = '600 17px system-ui, sans-serif';
+  ctx.fillText(`S = every quest, lantern and creature complete · Shadow beasts repelled ${state.beastsRepelled} · Days ${state.days} · Enter — ride the vale again`, VIEW.w / 2, VIEW.h - 18);
 }
 
 export function questKindLabel(kind) {

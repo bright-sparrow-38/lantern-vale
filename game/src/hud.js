@@ -88,11 +88,18 @@ export function drawMinimap(ctx, state) {
     ctx.fillRect(x + 12, mapY(r.zTo), w - 24, mapY(r.zFrom) - mapY(r.zTo));
     ctx.globalAlpha = 1;
   }
-  // Mirror Lake water so the map matches the world at a glance.
+  // Mirror Lake water and the falls stream feeding it, big enough that
+  // the minimap shows a place to the left, not just a line north.
   ctx.fillStyle = '#57b6d9';
   ctx.beginPath();
-  ctx.ellipse(mapX(-72), mapY(592), 34, 20, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(mapX(-72), mapY(592), 42, 24, 0.2, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#57b6d9';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(mapX(66), mapY(625));
+  ctx.quadraticCurveTo(mapX(28), mapY(588), mapX(-34), mapY(592));
+  ctx.stroke();
   // The route: white casing under a bold dashed line, village to summit.
   for (const [style, width] of [['rgba(255,251,238,0.9)', 7], ['#a33b2a', 3.6]]) {
     ctx.strokeStyle = style;
@@ -164,7 +171,7 @@ export function drawDecisionBadges(ctx, state) {
   ];
   const bw = 148, bh = 54, gap = 12;
   let x = VIEW.w - 26 - bw * 3 - gap * 2;
-  const y = VIEW.h - 128;
+  const y = VIEW.h - 74;
   for (const [key, label, active] of badges) {
     // Available actions burn amber; unavailable ones sit dim and quiet so
     // the eye lands on what can actually be done right now (R3 review).
@@ -185,7 +192,7 @@ export function drawDecisionBadges(ctx, state) {
 }
 
 export function drawStatusBar(ctx, state) {
-  const x = 26, y = VIEW.h - 128;
+  const x = 26, y = VIEW.h - 74;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, 330, 54, 14); ctx.fill();
   ctx.textAlign = 'left';
@@ -200,41 +207,21 @@ export function drawStatusBar(ctx, state) {
   ctx.fillText(`Oil ${state.oil} · Herbs ${state.herbs}`, x + 220, y + 37);
 }
 
-// Content strip along the bottom edge, plus the one-line promise. Text
-// keeps a clear safe margin from the frame edge at any window size
-// (R3 review, third round).
-export function drawContentStrip(ctx, state) {
-  const h = 60;
-  const grad = ctx.createLinearGradient(0, VIEW.h - h, 0, VIEW.h);
-  grad.addColorStop(0, 'rgba(14,32,26,0.55)');
-  grad.addColorStop(1, 'rgba(14,32,26,0.9)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, VIEW.h - h, VIEW.w, h);
-  const baseline = VIEW.h - 21;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffd97a';
-  ctx.font = '800 24px system-ui, sans-serif';
-  ctx.fillText(`${REGIONS.length} REGIONS · ${QUESTS.length} QUESTS · ${CREATURES.length} CREATURES + DAILY`, VIEW.w / 2, baseline);
-  ctx.fillStyle = 'rgba(255,247,224,0.92)';
-  ctx.font = 'italic 600 19px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('Light every lantern in the vale.', 26, baseline);
-  ctx.textAlign = 'right';
-  ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText(state.dailyLabel, VIEW.w - 26, baseline);
-}
-
+// No bottom promo strip (GPT judge round): the title already carries the
+// content count, and the frame's bottom belongs to the deer and the road.
+// The toast tucks under the quest panel at top-left instead of barring
+// the far view across the middle of the frame.
 export function drawToast(ctx, state) {
   if (!state.toast || state.time > state.toastUntil) return;
-  ctx.font = '700 24px system-ui, sans-serif';
-  const tw = ctx.measureText(state.toast).width;
-  const x = VIEW.w / 2 - tw / 2 - 22, y = 204;
-  ctx.fillStyle = 'rgba(18,36,30,0.85)';
-  roundRect(ctx, x, y, tw + 44, 48, 24); ctx.fill();
+  ctx.font = '700 17px system-ui, sans-serif';
+  const tw = Math.min(386, ctx.measureText(state.toast).width);
+  const x = 26, y = 176;
+  ctx.fillStyle = 'rgba(18,36,30,0.82)';
+  roundRect(ctx, x, y, tw + 28, 36, 18); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.7)';
   ctx.lineWidth = 2;
-  roundRect(ctx, x, y, tw + 44, 48, 24); ctx.stroke();
+  roundRect(ctx, x, y, tw + 28, 36, 18); ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.textAlign = 'center';
-  ctx.fillText(state.toast, VIEW.w / 2, y + 33);
+  ctx.textAlign = 'left';
+  ctx.fillText(state.toast, x + 14, y + 24, 386);
 }

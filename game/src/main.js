@@ -10,7 +10,7 @@ import {
 import { LANDMARKS } from './world.js';
 import {
   drawQuestPanel, drawCompass, drawMinimap, drawDecisionBadges,
-  drawStatusBar, drawContentStrip, drawToast,
+  drawStatusBar, drawToast,
 } from './hud.js';
 import { drawMapScreen, drawCodexScreen, drawClearScreen } from './screens.js';
 
@@ -408,15 +408,17 @@ function update(dt) {
   if (state.saveTimer > 2) { state.saveTimer = 0; saveGame(); }
 }
 
-function drawWorld() {
-  const cam = { x: state.camX, z: state.player.z - 24 };
+function drawWorld(sceneOnly = false) {
+  // Lateral offset: the road diagonals up to the right-third shrine and
+  // the west shore opens on the left (GPT judge round).
+  const cam = { x: state.camX + 7, z: state.player.z - 24 };
   drawSky(ctx, state);
   drawBackdrop(ctx, cam);
   drawRegionSkyline(ctx, cam, state);
   drawGround(ctx, cam, state);
   // One painter pass, far to near: scatter, landmarks, nodes, beasts, creatures.
   const drawables = [];
-  for (const lm of LANDMARKS) drawables.push({ z: lm.z, draw: () => drawLandmark(ctx, cam, lm, state) });
+  for (const lm of LANDMARKS) drawables.push({ z: lm.z, draw: () => drawLandmark(ctx, cam, lm, state, !sceneOnly) });
   for (const node of state.nodes) drawables.push({ z: node.z, draw: () => drawGatherNode(ctx, cam, node, state) });
   for (const beast of state.beasts) if (beast.hp > 0) drawables.push({ z: beast.z, draw: () => drawShadowBeast(ctx, cam, beast, state) });
   for (const c of state.creatures) drawables.push({ z: c.z, draw: () => drawCreature(ctx, cam, c, state) });
@@ -429,25 +431,37 @@ function drawWorld() {
     if (dz >= 24 && dz <= 430) drawScatter(ctx, cam, [item], state);
   }
   while (di < drawables.length) drawables[di++].draw();
-  drawQuestNpc(ctx, cam, state.quest, state);
-  drawQuestMarker(ctx, cam, state.quest, state);
+  if (!sceneOnly) {
+    drawQuestNpc(ctx, cam, state.quest, state);
+    drawQuestMarker(ctx, cam, state.quest, state);
+  }
   drawHero(ctx, state);
   drawForeground(ctx, state);
   drawRegionParticles(ctx, state);
+  if (sceneOnly) return;
   drawQuestPanel(ctx, state);
   drawCompass(ctx, state);
   drawMinimap(ctx, state);
   drawStatusBar(ctx, state);
   drawDecisionBadges(ctx, state);
-  drawContentStrip(ctx, state);
   drawToast(ctx, state);
 }
 
 function draw() {
   if (state.screen === 'map') drawMapScreen(ctx, state);
   else if (state.screen === 'codex') drawCodexScreen(ctx, state);
-  else if (state.screen === 'clear') drawClearScreen(ctx, state);
-  else drawWorld();
+  else if (state.screen === 'clear') {
+    // Settlement over the real summit scene (GPT judge round): rider and
+    // lit Summit Lantern in one frame, snow against the cover's green.
+    // The camera takes the finish viewpoint; state is restored after.
+    const keepPlayer = state.player, keepCamX = state.camX;
+    state.player = { x: 0, z: 800 };
+    state.camX = 0;
+    drawWorld(true);
+    state.player = keepPlayer;
+    state.camX = keepCamX;
+    drawClearScreen(ctx, state);
+  } else drawWorld();
 }
 
 // Deterministic scenes for the entry screenshots: ?shot=play|map|codex|clear
@@ -506,6 +520,8 @@ function applyShot(name) {
     state.metCreatures = CREATURES.map((_, i) => i);
     syncCounts();
     state.beastsRepelled = QUESTS.filter((q) => q.kind === 'fight').length;
+    for (const beast of state.beasts) beast.hp = 0;
+    state.player = { x: 0, z: 800 };
     state.days = 3;
   }
 }

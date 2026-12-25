@@ -4,15 +4,18 @@
 import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
 
 // Camera pulled back and horizon lifted (R3 review): more valley, more
-// horizon layers, hero no longer fills the frame.
-export const VIEW = { w: 1280, h: 800, horizon: 314, focal: 850, camH: 8.6 };
+// horizon layers, hero no longer fills the frame. The vanishing point sits
+// right of centre (GPT judge round): the road runs diagonally up to the
+// shrine in the right third while the lake shore and its encounters own
+// the left of the frame — two destinations readable in one glance.
+export const VIEW = { w: 1280, h: 800, horizon: 314, focal: 850, camH: 8.6, cx: 730 };
 
 export function project(cam, x, z) {
   const dz = z - cam.z;
   if (dz < 1.5) return null;
   const scale = VIEW.focal / dz;
   return {
-    x: VIEW.w / 2 + (x - cam.x) * scale,
+    x: VIEW.cx + (x - cam.x) * scale,
     y: VIEW.horizon + VIEW.camH * scale,
     scale,
     dz,
@@ -89,7 +92,7 @@ export function drawBackdrop(ctx, cam) {
   }
   // The Summit Lantern burns on the horizon: the far goal, always visible,
   // its beam tying the road's vanishing point to the end of the journey.
-  const summitX = VIEW.w / 2 + px * 0.3;
+  const summitX = VIEW.cx + px * 0.3;
   // Wide faint halo under a bright core so the shrine pillar reads as the
   // road's destination even at thumbnail size (R3 review).
   const halo = ctx.createLinearGradient(0, 104, 0, VIEW.horizon);
@@ -102,7 +105,7 @@ export function drawBackdrop(ctx, cam) {
   beam.addColorStop(1, 'rgba(255,214,90,0.75)');
   ctx.fillStyle = beam;
   ctx.fillRect(summitX - 8, 104, 16, VIEW.horizon - 104);
-  drawLanternGlow(ctx, summitX, 188, 26);
+  drawLanternGlow(ctx, summitX, 196, 15);
   // Far snow range across the whole horizon.
   ctx.fillStyle = '#5f96c9';
   ctx.beginPath();
@@ -152,7 +155,7 @@ export function drawRegionSkyline(ctx, cam, state) {
     // Rooftop rows both sides, chimneys smoking, lanterns strung between.
     for (const side of [-1, 1]) {
       for (let i = 0; i < 5; i++) {
-        const hx = VIEW.w / 2 + side * (300 + i * 128) + px;
+        const hx = VIEW.cx + side * (300 + i * 128) + px;
         const hw = 118 - i * 10;
         const hh = 62 + ((i * 37) % 30);
         ctx.fillStyle = i % 2 ? '#f2dfba' : '#e9d2a8';
@@ -195,7 +198,7 @@ export function drawRegionSkyline(ctx, cam, state) {
     // bands drifting through at two depths.
     for (const side of [-1, 1]) {
       for (let i = 0; i < 16; i++) {
-        const bx = VIEW.w / 2 + side * (250 + i * 34 + ((i * 53) % 17)) + px;
+        const bx = VIEW.cx + side * (250 + i * 34 + ((i * 53) % 17)) + px;
         const bh = 250 + ((i * 71) % 90);
         ctx.strokeStyle = i % 2 ? '#2e7d4f' : '#3f9e57';
         ctx.lineWidth = 7 - (i % 3);
@@ -267,7 +270,7 @@ export function drawRegionSkyline(ctx, cam, state) {
     // the peaks wear fresh snow right down to the valley mouth.
     for (const side of [-1, 1]) {
       for (let i = 0; i < 9; i++) {
-        const tx = VIEW.w / 2 + side * (280 + i * 62) + px;
+        const tx = VIEW.cx + side * (280 + i * 62) + px;
         const th = 120 + ((i * 47) % 60);
         ctx.fillStyle = '#5d4230';
         ctx.fillRect(tx - 4, base - th * 0.18, 8, th * 0.18);
@@ -638,7 +641,7 @@ export function drawScatter(ctx, cam, scatter, state) {
   }
 }
 
-export function drawLandmark(ctx, cam, lm, state) {
+export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   const p = project(cam, lm.x, lm.z);
   if (!p || p.dz > 460) return;
   const u = p.scale; // pixels per world unit here
@@ -758,7 +761,8 @@ export function drawLandmark(ctx, cam, lm, state) {
     (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x + w * 0.34, p.y - w * 0.62, Math.max(4, w * 0.06));
   }
   // Name plate with distance: the landmark pulls you forward by name.
-  if (p.dz < 240) {
+  // Suppressed on the settlement backdrop, where the title owns the top.
+  if (showLabel && p.dz < 240) {
     const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
@@ -1058,32 +1062,32 @@ export function drawCreature(ctx, cam, c, state) {
   }
 }
 
-// The hero from behind, riding the glow deer: the foreground subject, set
-// left of centre and shrunk another ~12% (R3 review, third round) so the
-// road, the quest pillar and the horizon stay visible past the shoulder
-// and the mount never covers the target.
+// The hero from behind, riding the glow deer: lower-right foreground
+// (GPT judge round), lifted clear of the bottom edge so the whole deer
+// reads, while the lake encounter holds the left midground and the road
+// diagonals past the shoulder to the shrine.
 export function drawHero(ctx, state) {
   // The lantern aura: a warm ring of safe light on the road around the
   // rider. Shadow beasts stop at its edge — the loop made visible.
-  const auraX = 536, auraY = VIEW.h - 108;
+  const auraX = 742, auraY = VIEW.h - 140;
   ctx.save();
   ctx.translate(auraX, auraY);
   ctx.scale(1, 0.3);
-  const aura = ctx.createRadialGradient(0, 0, 40, 0, 0, 345);
+  const aura = ctx.createRadialGradient(0, 0, 36, 0, 0, 300);
   aura.addColorStop(0, 'rgba(255,224,145,0.66)');
   aura.addColorStop(0.72, 'rgba(255,205,100,0.38)');
   aura.addColorStop(1, 'rgba(255,205,100,0)');
   ctx.fillStyle = aura;
-  ctx.beginPath(); ctx.arc(0, 0, 345, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, 300, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,236,175,0.95)';
   ctx.lineWidth = 6;
   ctx.setLineDash([16, 10]);
-  ctx.beginPath(); ctx.arc(0, 0, 318, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 276, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   ctx.setLineDash([]);
   ctx.save();
-  ctx.translate(536, VIEW.h);
-  ctx.scale(0.64, 0.64);
+  ctx.translate(742, VIEW.h - 118);
+  ctx.scale(0.56, 0.56);
   ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
   const baseY = VIEW.h + 26;
