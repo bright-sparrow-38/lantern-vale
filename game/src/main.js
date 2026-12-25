@@ -45,6 +45,7 @@ function makeState() {
     dayT: 0.38,
     days: 1,
     player: { x: 0, z: 24 },
+    camX: 0,
     moving: false,
     questIndex: 0,
     quest: QUESTS[0],
@@ -179,6 +180,9 @@ function update(dt) {
   if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
   if (keys.has('d') || keys.has('arrowright')) mx += 1;
   state.moving = mx !== 0 || mz !== 0;
+  // Camera eases after the rider instead of snapping to every step, so
+  // turning reads as a smooth follow with no jitter (R3 review check).
+  state.camX += (state.player.x * 0.82 - state.camX) * (1 - Math.exp(-dt * 4));
   state.player.x = Math.max(-WORLD.width / 2 + 8, Math.min(WORLD.width / 2 - 8, state.player.x + mx * speed * dt));
   state.player.z = Math.max(6, Math.min(WORLD.length - 8, state.player.z + mz * speed * dt));
   // Beasts drift toward the rider when close, and bite on a cooldown.
@@ -211,7 +215,7 @@ function update(dt) {
 }
 
 function drawWorld() {
-  const cam = { x: state.player.x * 0.82, z: state.player.z - 24 };
+  const cam = { x: state.camX, z: state.player.z - 24 };
   drawSky(ctx, state);
   drawBackdrop(ctx, cam);
   drawGround(ctx, cam);
@@ -250,16 +254,20 @@ function draw() {
 }
 
 // Deterministic scenes for the entry screenshots: ?shot=play|map|codex|clear
+// One save across play/map/codex (R3 review): quest 14 of 30 in progress,
+// lanterns 3/8, creatures met 9/12 everywhere; only the clear screen is
+// the finished journey, and it says so on its face.
 function applyShot(name) {
   state.time = 12.5;
   state.dayT = 0.42;
   if (name === 'play') {
     state.player = { x: 2, z: 492 };
+    state.camX = 2 * 0.82;
     state.questIndex = 13;
     state.quest = QUESTS[13];
     state.questsDone = 13;
     state.lanternsLit = 3;
-    state.creaturesMet = 7;
+    state.creaturesMet = 9;
     state.herbs = 4;
     state.oil = 3;
     state.moving = true;
@@ -277,7 +285,7 @@ function applyShot(name) {
     state.quest = QUESTS[13];
     state.questsDone = 13;
     state.lanternsLit = 3;
-    state.creaturesMet = 7;
+    state.creaturesMet = 9;
     state.herbs = 4;
     state.oil = 3;
   } else if (name === 'codex') {

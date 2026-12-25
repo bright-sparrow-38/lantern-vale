@@ -90,12 +90,19 @@ export function drawBackdrop(ctx, cam) {
   // The Summit Lantern burns on the horizon: the far goal, always visible,
   // its beam tying the road's vanishing point to the end of the journey.
   const summitX = VIEW.w / 2 + px * 0.3;
-  const beam = ctx.createLinearGradient(0, 128, 0, VIEW.horizon);
-  beam.addColorStop(0, 'rgba(255,214,90,0)');
-  beam.addColorStop(1, 'rgba(255,214,90,0.4)');
+  // Wide faint halo under a bright core so the shrine pillar reads as the
+  // road's destination even at thumbnail size (R3 review).
+  const halo = ctx.createLinearGradient(0, 104, 0, VIEW.horizon);
+  halo.addColorStop(0, 'rgba(255,214,90,0)');
+  halo.addColorStop(1, 'rgba(255,214,90,0.28)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(summitX - 22, 104, 44, VIEW.horizon - 104);
+  const beam = ctx.createLinearGradient(0, 104, 0, VIEW.horizon);
+  beam.addColorStop(0, 'rgba(255,230,140,0.15)');
+  beam.addColorStop(1, 'rgba(255,214,90,0.75)');
   ctx.fillStyle = beam;
-  ctx.fillRect(summitX - 5, 128, 10, VIEW.horizon - 128);
-  drawLanternGlow(ctx, summitX, 188, 17);
+  ctx.fillRect(summitX - 8, 104, 16, VIEW.horizon - 104);
+  drawLanternGlow(ctx, summitX, 188, 26);
   // Far snow range across the whole horizon.
   ctx.fillStyle = '#5f96c9';
   ctx.beginPath();

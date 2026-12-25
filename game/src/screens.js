@@ -62,14 +62,14 @@ export function drawMapScreen(ctx, state) {
   }
   // Region texture: bamboo stalks, village roofs, snow pines, so each band
   // reads as a different place before a single label is read.
-  ctx.strokeStyle = 'rgba(46,125,79,0.5)';
+  ctx.strokeStyle = 'rgba(46,125,79,0.26)';
   ctx.lineWidth = 3;
   for (let i = 0; i < 26; i++) {
     const bx = mx + 36 + (i * 53) % (mw - 72);
     const by = mapY(258 + (i * 37) % 200);
     ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 3, by - 26); ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(181,80,47,0.55)';
+  ctx.fillStyle = 'rgba(181,80,47,0.3)';
   for (let i = 0; i < 16; i++) {
     const hx = mx + 44 + (i * 83) % (mw - 88);
     const hy = mapY(36 + (i * 29) % 180);
@@ -77,7 +77,7 @@ export function drawMapScreen(ctx, state) {
     ctx.moveTo(hx - 11, hy); ctx.lineTo(hx, hy - 10); ctx.lineTo(hx + 11, hy);
     ctx.closePath(); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(46,110,94,0.6)';
+  ctx.fillStyle = 'rgba(46,110,94,0.32)';
   for (let i = 0; i < 18; i++) {
     const tx2 = mx + 40 + (i * 67) % (mw - 80);
     const ty2 = mapY(716 + (i * 23) % 150);
@@ -109,12 +109,14 @@ export function drawMapScreen(ctx, state) {
     const east = lm.x > 30;
     ctx.textAlign = east ? 'right' : 'left';
     const tx = east ? lx - 26 : lx + 26;
+    // Silver Falls label lifts clear of the quest star beside it.
+    const ty = lm.label === 'Silver Falls' ? ly - 20 : ly + 7;
     const label = `${lm.label} · ${lm.z}m`;
     ctx.strokeStyle = 'rgba(253,246,223,0.92)';
     ctx.lineWidth = 5;
-    ctx.strokeText(label, tx, ly + 7);
+    ctx.strokeText(label, tx, ty);
     ctx.fillStyle = '#4a3208';
-    ctx.fillText(label, tx, ly + 7);
+    ctx.fillText(label, tx, ty);
   }
   // Quest star and player arrow.
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
@@ -154,7 +156,7 @@ export function drawMapScreen(ctx, state) {
   ctx.fillText('Journey Ledger', lx + 26, my + 48);
   ctx.font = '700 22px system-ui, sans-serif';
   const rows = [
-    `Quests done   ${state.questsDone} / 30`,
+    `Quest progress ${state.quest.id} / 30`,
     `Lanterns lit  ${state.lanternsLit} / 8`,
     `Creatures met ${state.creaturesMet} / 12`,
     `Herbs carried ${state.herbs}`,
@@ -187,8 +189,8 @@ export function drawCodexScreen(ctx, state) {
   ctx.fillText('CREATURES OF THE VALE', VIEW.w / 2, 84);
   ctx.font = 'italic 600 21px Georgia, serif';
   ctx.fillStyle = '#8a6428';
-  ctx.fillText(`Twelve neighbours, four regions — you have met ${state.creaturesMet}.`, VIEW.w / 2, 118);
-  const cols = 4, cardW = 272, cardH = 196, gapX = 24, gapY = 16;
+  ctx.fillText(`Twelve neighbours, four regions — you have met ${state.creaturesMet} of 12.`, VIEW.w / 2, 118);
+  const cols = 4, cardW = 272, cardH = 190, gapX = 24, gapY = 14;
   const startX = (VIEW.w - cols * cardW - (cols - 1) * gapX) / 2;
   const startY = 140;
   CREATURES.forEach((c, i) => {
@@ -217,7 +219,7 @@ export function drawCodexScreen(ctx, state) {
   });
   ctx.fillStyle = '#5c3a12';
   ctx.font = '700 18px system-ui, sans-serif';
-  ctx.fillText('C — back to the road', VIEW.w / 2, VIEW.h - 14);
+  ctx.fillText('C — back to the road', VIEW.w / 2, VIEW.h - 36);
 }
 
 function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
@@ -276,24 +278,40 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       break;
     }
     case 'Tea Sparrow': {
-      body(40, 32, 14); head(34, -16, 21);
-      ctx.beginPath(); ctx.ellipse(cx - 6, cy + 12, 26, 16, -0.5, 0, Math.PI * 2); ctx.fill();
+      body(40, 30, 14); head(36, -18, 19);
+      // Crest tuft and a forked tail: sparrow, not chick.
+      ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      for (const a of [-0.5, -0.15, 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 32, cy - 34);
+        ctx.lineTo(cx + 32 + Math.sin(a) * 20, cy - 34 - Math.cos(a) * 20);
+        ctx.stroke();
+      }
+      ctx.beginPath(); ctx.ellipse(cx - 6, cy + 12, 26, 15, -0.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e8862a';
       ctx.beginPath();
-      ctx.moveTo(cx + 52, cy - 18); ctx.lineTo(cx + 70, cy - 12); ctx.lineTo(cx + 52, cy - 6);
+      ctx.moveTo(cx + 52, cy - 20); ctx.lineTo(cx + 72, cy - 13); ctx.lineTo(cx + 52, cy - 6);
       ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(cx - 38, cy + 22); ctx.lineTo(cx - 62, cy + 6); ctx.stroke();
-      legs(16, 14); eye(40, -20);
+      ctx.strokeStyle = color; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(cx - 36, cy + 18); ctx.lineTo(cx - 66, cy - 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 36, cy + 26); ctx.lineTo(cx - 64, cy + 16); ctx.stroke();
+      legs(16, 14); eye(42, -22);
       break;
     }
     case 'Bamboo Panda': {
       body(48, 34); head(40, -14, 26);
-      head(22, -36, 11); head(58, -36, 11);
+      // Black ears, both eye patches, black arm: panda at a glance.
       ctx.fillStyle = '#2e2e2e';
-      ctx.beginPath(); ctx.ellipse(cx + 48, cy - 18, 8, 11, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 22, cy - 36, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 58, cy - 36, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + 30, cy - 18, 7, 11, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + 50, cy - 18, 7, 11, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + 16, cy + 22, 11, 22, 0.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(cx + 50, cy - 20, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 31, cy - 20, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 49, cy - 20, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2e2e2e';
+      ctx.beginPath(); ctx.ellipse(cx + 40, cy - 6, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = color; legs(30);
       break;
     }
@@ -313,14 +331,20 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
     }
     case 'Mirror Carp': {
       body(50, 26, 14); head(40, 2, 20);
+      // Forked tail fin, gill arc and barbels: fish, not shrimp.
       ctx.beginPath();
-      ctx.moveTo(cx - 46, cy + 14); ctx.lineTo(cx - 74, cy - 8); ctx.lineTo(cx - 70, cy + 34);
-      ctx.closePath(); ctx.fill();
+      ctx.moveTo(cx - 44, cy + 14); ctx.lineTo(cx - 78, cy - 12); ctx.lineTo(cx - 66, cy + 14);
+      ctx.lineTo(cx - 78, cy + 40); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cx - 2, cy - 14, 20, 10, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + 6, cy + 36, 16, 8, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,40,20,0.55)'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(cx + 28, cy + 6, 17, -1.1, 1.1); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3;
-      for (const dx of [-18, 2, 22]) {
+      for (const dx of [-18, 2]) {
         ctx.beginPath(); ctx.arc(cx + dx, cy + 14, 15, -0.9, 0.9); ctx.stroke();
       }
+      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx + 56, cy + 12); ctx.quadraticCurveTo(cx + 70, cy + 18, cx + 68, cy + 28); ctx.stroke();
       eye(48, -2);
       break;
     }
@@ -332,9 +356,14 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.quadraticCurveTo(cx + 56, cy - 18, cx + 50, cy - 42);
       ctx.stroke();
       head(52, -46, 14);
+      // Folded wing arcs on the body, longer dagger beak: crane.
+      ctx.strokeStyle = 'rgba(120,130,140,0.65)'; ctx.lineWidth = 3.5;
+      for (const r of [16, 26]) {
+        ctx.beginPath(); ctx.arc(cx - 6, cy + 14, r, -0.4, 1.5); ctx.stroke();
+      }
       ctx.fillStyle = '#e8862a';
       ctx.beginPath();
-      ctx.moveTo(cx + 64, cy - 48); ctx.lineTo(cx + 88, cy - 42); ctx.lineTo(cx + 64, cy - 38);
+      ctx.moveTo(cx + 64, cy - 49); ctx.lineTo(cx + 96, cy - 41); ctx.lineTo(cx + 64, cy - 37);
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#d94f3d';
       ctx.beginPath(); ctx.arc(cx + 50, cy - 58, 6, 0, Math.PI * 2); ctx.fill();
@@ -357,8 +386,68 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.beginPath(); ctx.arc(cx + 44, cy - 24, 4.5, 0, Math.PI * 2); ctx.fill();
       break;
     }
+    case 'Frost Wolf': {
+      // Long low body, wedge snout, straight brush tail held level.
+      body(54, 27, 18); head(48, -8, 21);
+      ctx.beginPath();
+      ctx.moveTo(cx + 62, cy - 14); ctx.lineTo(cx + 88, cy - 2); ctx.lineTo(cx + 62, cy + 6);
+      ctx.closePath(); ctx.fill();
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 42 + s * 13 - 7, cy - 24);
+        ctx.lineTo(cx + 42 + s * 13, cy - 46);
+        ctx.lineTo(cx + 42 + s * 13 + 8, cy - 24);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(cx - 50, cy + 10); ctx.lineTo(cx - 86, cy + 2); ctx.lineTo(cx - 84, cy + 22);
+      ctx.lineTo(cx - 50, cy + 28); ctx.closePath(); ctx.fill();
+      legs(34, 22); eye(54, -12);
+      break;
+    }
+    case 'Snow Plum Fox': {
+      // Small body, oversized triangle ears, huge plume tail.
+      body(40, 27, 20); head(40, -10, 20);
+      ctx.beginPath();
+      ctx.moveTo(cx + 54, cy - 14); ctx.lineTo(cx + 76, cy - 4); ctx.lineTo(cx + 54, cy + 4);
+      ctx.closePath(); ctx.fill();
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 38 + s * 17 - 11, cy - 24);
+        ctx.lineTo(cx + 38 + s * 17, cy - 62);
+        ctx.lineTo(cx + 38 + s * 17 + 12, cy - 24);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.beginPath(); ctx.ellipse(cx - 58, cy + 2, 30, 17, -0.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.ellipse(cx - 80, cy - 14, 13, 9, -0.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
+      legs(26, 18); eye(46, -14);
+      break;
+    }
+    case 'Ridge Shadow': {
+      // Tall hunched wraith: no legs, wispy hem, two ember eyes.
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, cy + 52);
+      ctx.quadraticCurveTo(cx - 52, cy - 30, cx - 6, cy - 52);
+      ctx.quadraticCurveTo(cx + 44, cy - 66, cx + 48, cy - 6);
+      ctx.quadraticCurveTo(cx + 50, cy + 30, cx + 40, cy + 52);
+      for (let i = 0; i < 4; i++) {
+        const wx = cx + 40 - i * 21;
+        ctx.lineTo(wx - 10, cy + 34);
+        ctx.lineTo(wx - 21, cy + 52);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx + 30, cy - 44); ctx.lineTo(cx + 62, cy - 72); ctx.lineTo(cx + 44, cy - 30);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd65a';
+      ctx.beginPath(); ctx.arc(cx + 14, cy - 26, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 34, cy - 26, 4.5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
     default: {
-      // Pup, lynx, wolf, fox, shadow: pointed ears, fox gets a white tip.
+      // Pup and lynx: pointed ears, curled tail.
       body(46, 30); head(42, -12, 24); legs();
       for (const s of [-1, 1]) {
         ctx.beginPath();
@@ -372,10 +461,6 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.quadraticCurveTo(cx - 70, cy - 6, cx - 66, cy - 30);
       ctx.quadraticCurveTo(cx - 48, cy - 16, cx - 38, cy + 20);
       ctx.closePath(); ctx.fill();
-      if (c.name === 'Snow Plum Fox') {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(cx - 66, cy - 28, 8, 0, Math.PI * 2); ctx.fill();
-      }
       if (c.name === 'Mist Lynx') {
         ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round';
         for (const s of [-1, 1]) {
@@ -420,6 +505,11 @@ export function drawClearScreen(ctx, state) {
   ctx.font = 'italic 600 26px Georgia, serif';
   ctx.fillStyle = '#ffe3b0';
   ctx.fillText('Every lantern answers the summit. The road home is bright.', VIEW.w / 2, 196);
+  // Stage marker so the full-collection numbers read as the finished
+  // journey, not a contradiction with the mid-journey screens.
+  ctx.font = '800 21px system-ui, sans-serif';
+  ctx.fillStyle = '#ffd65a';
+  ctx.fillText('— JOURNEY COMPLETE · FULL COLLECTION —', VIEW.w / 2, 238);
   // Settlement ledger card.
   const cardW = 640, cardH = 300, x = VIEW.w / 2 - cardW / 2, y = 400;
   ctx.fillStyle = 'rgba(253,246,223,0.96)';
