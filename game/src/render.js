@@ -140,8 +140,195 @@ function ridge(ctx, px, pts) {
   ctx.closePath(); ctx.fill();
 }
 
+// Region skyline: each stretch of the valley announces itself before any
+// label — village rooftops strung with lanterns, a bamboo wall in mist,
+// reeds and a glittering shore, snow pines under white peaks. Hide the
+// region name and the environment still tells you where you are.
+export function drawRegionSkyline(ctx, cam, state) {
+  const region = regionAt(state.player.z);
+  const px = -cam.x * 0.8;
+  const base = VIEW.horizon + 44;
+  if (region.id === 'village') {
+    // Rooftop rows both sides, chimneys smoking, lanterns strung between.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const hx = VIEW.w / 2 + side * (300 + i * 128) + px;
+        const hw = 118 - i * 10;
+        const hh = 62 + ((i * 37) % 30);
+        ctx.fillStyle = i % 2 ? '#f2dfba' : '#e9d2a8';
+        ctx.fillRect(hx - hw / 2, base - hh, hw, hh);
+        ctx.fillStyle = '#a84a30';
+        ctx.beginPath();
+        ctx.moveTo(hx - hw * 0.62, base - hh);
+        ctx.lineTo(hx, base - hh - hw * 0.3);
+        ctx.lineTo(hx + hw * 0.62, base - hh);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffd97a';
+        ctx.fillRect(hx - hw * 0.3, base - hh * 0.62, 13, 13);
+        ctx.fillRect(hx + hw * 0.16, base - hh * 0.62, 13, 13);
+        // Chimney smoke curling up.
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        for (let s = 0; s < 3; s++) {
+          const sy = base - hh - hw * 0.3 - 12 - s * 17;
+          const sx = hx + hw * 0.3 + Math.sin(state.time * 0.9 + i + s) * 6 + s * 7;
+          ctx.beginPath(); ctx.arc(sx, sy, 7 + s * 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    // Lantern strings sagging across the street mouth.
+    ctx.strokeStyle = 'rgba(90,60,30,0.65)';
+    ctx.lineWidth = 2.5;
+    for (const [y0, sag] of [[252, 34], [286, 26]]) {
+      ctx.beginPath();
+      ctx.moveTo(120 + px, y0);
+      ctx.quadraticCurveTo(VIEW.w / 2 + px, y0 + sag * 2, VIEW.w - 120 + px, y0);
+      ctx.stroke();
+      for (let i = 1; i < 12; i++) {
+        const t = i / 12;
+        const lx = (1 - t) * (1 - t) * (120 + px) + 2 * (1 - t) * t * (VIEW.w / 2 + px) + t * t * (VIEW.w - 120 + px);
+        const ly = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * (y0 + sag * 2) + t * t * y0;
+        drawLanternGlow(ctx, lx, ly + 13, 8);
+      }
+    }
+  } else if (region.id === 'bamboo') {
+    // A wall of culms closing both sides, leaf canopies overhead, mist
+    // bands drifting through at two depths.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const bx = VIEW.w / 2 + side * (250 + i * 34 + ((i * 53) % 17)) + px;
+        const bh = 250 + ((i * 71) % 90);
+        ctx.strokeStyle = i % 2 ? '#2e7d4f' : '#3f9e57';
+        ctx.lineWidth = 7 - (i % 3);
+        ctx.beginPath();
+        ctx.moveTo(bx, base + 30);
+        ctx.quadraticCurveTo(bx + side * -14, base - bh * 0.6, bx + side * -30, base - bh);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(20,80,40,0.5)';
+        ctx.lineWidth = 2;
+        for (let j = 1; j < 5; j++) {
+          const jy = base + 30 - bh * j / 5;
+          ctx.beginPath(); ctx.moveTo(bx - 5, jy); ctx.lineTo(bx + 5, jy); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(87,185,106,0.85)';
+        for (let j = 0; j < 3; j++) {
+          ctx.beginPath();
+          ctx.ellipse(bx + side * -34 + (j - 1) * 22, base - bh + j * 16, 30, 9, side * -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    for (const [my, alpha] of [[300, 0.34], [348, 0.42]]) {
+      const drift = Math.sin(state.time * 0.22 + my) * 40;
+      const mist = ctx.createLinearGradient(0, my - 26, 0, my + 26);
+      mist.addColorStop(0, 'rgba(240,250,240,0)');
+      mist.addColorStop(0.5, `rgba(240,250,240,${alpha})`);
+      mist.addColorStop(1, 'rgba(240,250,240,0)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(drift - 60, my - 26, VIEW.w + 120, 52);
+    }
+  } else if (region.id === 'lake') {
+    // Reed beds and willows on the west shore, low mist over the water,
+    // the falls' white thread on the east cliff.
+    for (let i = 0; i < 22; i++) {
+      const rx = 30 + i * 17 + px * 0.6;
+      const rh = 58 + ((i * 41) % 44);
+      ctx.strokeStyle = i % 2 ? '#3f8a5e' : '#57a86e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(rx, base + 16);
+      ctx.quadraticCurveTo(rx + 6, base - rh * 0.6, rx + 13, base - rh);
+      ctx.stroke();
+      ctx.fillStyle = '#8a6a3a';
+      ctx.beginPath(); ctx.ellipse(rx + 13, base - rh - 7, 4, 11, 0.25, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const wx of [120, 300]) {
+      const x = wx + px * 0.6;
+      ctx.strokeStyle = '#6a4a30';
+      ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(x, base + 10); ctx.quadraticCurveTo(x + 8, base - 70, x + 26, base - 108); ctx.stroke();
+      ctx.strokeStyle = 'rgba(90,170,110,0.8)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 9; i++) {
+        const sx = x - 44 + i * 13;
+        ctx.beginPath();
+        ctx.moveTo(sx + 26, base - 116);
+        ctx.quadraticCurveTo(sx + 18, base - 60, sx + 24 + Math.sin(state.time + i) * 4, base - 14);
+        ctx.stroke();
+      }
+    }
+    const mist = ctx.createLinearGradient(0, 316, 0, 368);
+    mist.addColorStop(0, 'rgba(235,248,252,0)');
+    mist.addColorStop(0.5, 'rgba(235,248,252,0.4)');
+    mist.addColorStop(1, 'rgba(235,248,252,0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 316, VIEW.w * 0.62, 52);
+  } else {
+    // Snow ridge: white pine ranks both sides, wind-scoured drifts, and
+    // the peaks wear fresh snow right down to the valley mouth.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const tx = VIEW.w / 2 + side * (280 + i * 62) + px;
+        const th = 120 + ((i * 47) % 60);
+        ctx.fillStyle = '#5d4230';
+        ctx.fillRect(tx - 4, base - th * 0.18, 8, th * 0.18);
+        for (let j = 0; j < 3; j++) {
+          const w = th * (0.52 - j * 0.13);
+          const y = base - th * (0.14 + j * 0.27);
+          ctx.fillStyle = j === 2 ? '#f4fafc' : '#dceef2';
+          ctx.beginPath();
+          ctx.moveTo(tx - w / 2, y); ctx.lineTo(tx, y - th * 0.36); ctx.lineTo(tx + w / 2, y);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(46,110,94,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(tx - w / 2, y); ctx.lineTo(tx, y - th * 0.36); ctx.lineTo(tx - w * 0.12, y);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+  }
+}
+
+// Weather that belongs to the region: falling snow on the ridge, drifting
+// bamboo leaves in the sea, fireflies over the village street at dusk.
+export function drawRegionParticles(ctx, state) {
+  const region = regionAt(state.player.z);
+  if (region.id === 'snow') {
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (let i = 0; i < 90; i++) {
+      const fall = (i * 97 + state.time * (26 + (i % 5) * 7)) % (VIEW.h + 30);
+      const x = (i * 173 + Math.sin(state.time * 1.3 + i * 2.1) * 26) % VIEW.w;
+      ctx.beginPath();
+      ctx.arc(x < 0 ? x + VIEW.w : x, fall - 15, 1.6 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (region.id === 'bamboo') {
+    ctx.fillStyle = 'rgba(120,210,130,0.75)';
+    for (let i = 0; i < 36; i++) {
+      const fall = (i * 131 + state.time * (14 + (i % 4) * 5)) % (VIEW.h + 40);
+      const x = (i * 211 + Math.sin(state.time * 0.9 + i * 1.7) * 44) % VIEW.w;
+      ctx.save();
+      ctx.translate(x < 0 ? x + VIEW.w : x, fall - 20);
+      ctx.rotate(state.time * 1.4 + i);
+      ctx.beginPath(); ctx.ellipse(0, 0, 8, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  } else if (region.id === 'lake') {
+    // Dragonflies stitching over the west shore water only.
+    for (let i = 0; i < 5; i++) {
+      const x = 50 + ((i * 97 + state.time * 26) % 270);
+      const y = 408 + Math.sin(state.time * 2.6 + i * 2.4) * 30 + (i % 3) * 34;
+      ctx.strokeStyle = 'rgba(60,140,170,0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 11, y - 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(200,240,250,0.75)';
+      ctx.beginPath(); ctx.ellipse(x, y - 5, 11, 3, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 10, 3, 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
 // Ground in depth bands, the pale route down the middle, lake water west.
-export function drawGround(ctx, cam) {
+export function drawGround(ctx, cam, state) {
   const step = 6;
   for (let z = cam.z + 420; z > cam.z + 2; z -= step) {
     const near = project(cam, 0, z);
@@ -189,6 +376,70 @@ export function drawGround(ctx, cam) {
       ctx.moveTo(wfl.x, wfl.y); ctx.lineTo(wfr.x, wfr.y);
       ctx.lineTo(wr.x, wr.y); ctx.lineTo(wl.x, wl.y);
       ctx.closePath(); ctx.fill();
+      // Sun glitter stitching across the water and lily pads near shore:
+      // the lake reflects, it is not a flat blue slab.
+      const band = Math.floor(z / step);
+      if (band % 2 === 0) {
+        const gx = -52 - ((band * 37) % 70);
+        const g = project(cam, gx, z + step / 2);
+        if (g) {
+          const twinkle = 0.45 + 0.4 * Math.sin((state ? state.time : 0) * 3 + band * 1.7);
+          ctx.fillStyle = `rgba(255,252,220,${Math.max(0.08, twinkle * (1 - fog))})`;
+          ctx.beginPath();
+          ctx.ellipse(g.x, g.y, Math.max(2, 5.5 * g.scale), Math.max(0.8, 0.55 * g.scale), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (band % 5 === 2) {
+        const pad = project(cam, -38 - ((band * 23) % 26), z + step / 2);
+        if (pad) {
+          ctx.fillStyle = mixColor('#3f9e57', '#9fd0a8', fog * 0.6);
+          ctx.beginPath();
+          ctx.ellipse(pad.x, pad.y, Math.max(2, 3.4 * pad.scale), Math.max(0.8, 0.8 * pad.scale), 0, 0.4, Math.PI * 1.85);
+          ctx.fill();
+          ctx.fillStyle = '#ffb7c9';
+          ctx.beginPath(); ctx.arc(pad.x, pad.y - 1, Math.max(1, 0.7 * pad.scale), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      // Sandy shore where water meets grass.
+      const sl = project(cam, -31, z), sr = project(cam, -26, z);
+      const sfl = project(cam, -31, z + step), sfr = project(cam, -26, z + step);
+      ctx.fillStyle = mixColor('#ecd9a8', '#e6e2c8', fog * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(sfl.x, sfl.y); ctx.lineTo(sfr.x, sfr.y);
+      ctx.lineTo(sr.x, sr.y); ctx.lineTo(sl.x, sl.y);
+      ctx.closePath(); ctx.fill();
+    }
+    // Ground texture per region, deterministic by band so it never
+    // crawls: flower drifts in the village, leaf-litter shade in the
+    // bamboo, wind drifts and sparkle on the snow.
+    const band = Math.floor(z / step);
+    if (band % 3 === 0) {
+      const side = band % 2 ? 1 : -1;
+      const tx = side * (22 + ((band * 41) % 78));
+      const tp = project(cam, tx, z + step / 2);
+      if (tp && tp.x > -60 && tp.x < VIEW.w + 60) {
+        if (region.id === 'village') {
+          ctx.fillStyle = ['rgba(255,143,178,0.8)', 'rgba(255,209,102,0.85)', 'rgba(255,255,255,0.85)'][band % 3];
+          for (let i = 0; i < 5; i++) {
+            ctx.beginPath();
+            ctx.arc(tp.x + Math.sin(i * 2.6 + band) * 3.2 * tp.scale, tp.y + Math.cos(i * 1.9) * 0.5 * tp.scale, Math.max(1.2, 0.55 * tp.scale), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (region.id === 'bamboo') {
+          ctx.fillStyle = `rgba(30,90,45,${0.32 * (1 - fog)})`;
+          ctx.beginPath();
+          ctx.ellipse(tp.x, tp.y, Math.max(3, 9 * tp.scale), Math.max(1, 1.7 * tp.scale), 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (region.id === 'snow') {
+          ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - fog * 0.6)})`;
+          ctx.beginPath();
+          ctx.ellipse(tp.x, tp.y, Math.max(3, 11 * tp.scale), Math.max(1, 1.9 * tp.scale), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(190,225,245,0.9)';
+          ctx.beginPath(); ctx.arc(tp.x - 3 * tp.scale, tp.y - 1, Math.max(1, 0.5 * tp.scale), 0, Math.PI * 2); ctx.fill();
+        }
+      }
     }
   }
   // Soft vignette of foreground grass at the very bottom.
@@ -559,6 +810,45 @@ export function drawQuestMarker(ctx, cam, quest, state) {
   ctx.fillText('!', p.x, dy + r * 0.38);
 }
 
+// The person a talk or deliver quest sends you to, standing at the marker
+// with a lantern in hand — Elder Mei is somebody, not just a pillar.
+export function drawQuestNpc(ctx, cam, quest, state) {
+  if (quest.kind !== 'talk' && quest.kind !== 'deliver') return;
+  const p = project(cam, quest.x, quest.z);
+  if (!p || p.dz > 300) return;
+  const h = 7.5 * p.scale;
+  const bob = Math.sin(state.time * 2 + quest.id) * h * 0.02;
+  shadowEllipse(ctx, p, h * 0.3);
+  // Robe, sash, head with a topknot.
+  ctx.fillStyle = quest.kind === 'talk' ? '#7a4a8a' : '#2e7d6e';
+  ctx.beginPath();
+  ctx.moveTo(p.x - h * 0.3, p.y);
+  ctx.quadraticCurveTo(p.x - h * 0.24, p.y - h * 0.62 + bob, p.x, p.y - h * 0.68 + bob);
+  ctx.quadraticCurveTo(p.x + h * 0.24, p.y - h * 0.62 + bob, p.x + h * 0.3, p.y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffd97a';
+  ctx.lineWidth = Math.max(1.5, h * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(p.x - h * 0.2, p.y - h * 0.42 + bob);
+  ctx.lineTo(p.x + h * 0.2, p.y - h * 0.42 + bob);
+  ctx.stroke();
+  ctx.fillStyle = '#f2c49b';
+  ctx.beginPath(); ctx.arc(p.x, p.y - h * 0.8 + bob, h * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8e2d4';
+  ctx.beginPath(); ctx.arc(p.x, p.y - h * 0.88 + bob, h * 0.15, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y - h * 1.0 + bob, h * 0.07, 0, Math.PI * 2); ctx.fill();
+  // Arm out with a lit lantern, waving the rider in.
+  const wave = Math.sin(state.time * 3.2 + quest.id) * h * 0.05;
+  ctx.strokeStyle = quest.kind === 'talk' ? '#7a4a8a' : '#2e7d6e';
+  ctx.lineWidth = Math.max(2, h * 0.09);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(p.x + h * 0.16, p.y - h * 0.58 + bob);
+  ctx.quadraticCurveTo(p.x + h * 0.42, p.y - h * 0.66 + wave, p.x + h * 0.5, p.y - h * 0.52 + wave);
+  ctx.stroke();
+  drawLanternGlow(ctx, p.x + h * 0.52, p.y - h * 0.42 + wave, Math.max(3, h * 0.09));
+}
+
 export function drawGatherNode(ctx, cam, node, state) {
   if (node.taken) return;
   const p = project(cam, node.x, node.z);
@@ -711,6 +1001,55 @@ export function drawCreature(ctx, cam, c, state) {
   ctx.ellipse(p.x, p.y - w * 0.34 - flutter, w * 0.46, w * 0.32, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath(); ctx.arc(p.x + w * 0.42, p.y - w * 0.58 - flutter, w * 0.24, 0, Math.PI * 2); ctx.fill();
+  // Species marks in the world too, matching the codex silhouettes: ear
+  // tufts, floppy ears, panda patches, frog eyes, fox plume, wolf snout.
+  ctx.fillStyle = c.color;
+  const ear = (dx, dy, len, flop) => {
+    ctx.beginPath();
+    if (flop) ctx.ellipse(p.x + dx * w, p.y + dy * w - flutter, w * 0.09, len * w, 0.35, 0, Math.PI * 2);
+    else {
+      ctx.moveTo(p.x + (dx - 0.08) * w, p.y + dy * w - flutter);
+      ctx.lineTo(p.x + dx * w, p.y + (dy - len) * w - flutter);
+      ctx.lineTo(p.x + (dx + 0.08) * w, p.y + dy * w - flutter);
+      ctx.closePath();
+    }
+    ctx.fill();
+  };
+  if (c.name === 'Mist Lynx' || c.name === 'Snow Plum Fox' || c.name === 'Frost Wolf') {
+    ear(0.3, -0.76, c.name === 'Snow Plum Fox' ? 0.42 : 0.3, false);
+    ear(0.54, -0.76, c.name === 'Snow Plum Fox' ? 0.42 : 0.3, false);
+  }
+  if (c.name === 'Shadow Pup') { ear(0.2, -0.62, 0.26, true); ear(0.64, -0.62, 0.26, true); }
+  if (c.name === 'Bamboo Panda') {
+    ctx.fillStyle = '#2e2e2e';
+    ctx.beginPath(); ctx.arc(p.x + w * 0.26, p.y - w * 0.78, w * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + w * 0.58, p.y - w * 0.78, w * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x + w * 0.36, p.y - w * 0.62, w * 0.07, w * 0.11, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x + w * 0.52, p.y - w * 0.62, w * 0.07, w * 0.11, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  if (c.name === 'Jade Frog') {
+    ctx.fillStyle = c.color;
+    ctx.beginPath(); ctx.arc(p.x + w * 0.3, p.y - w * 0.82, w * 0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + w * 0.56, p.y - w * 0.82, w * 0.13, 0, Math.PI * 2); ctx.fill();
+  }
+  if (c.name === 'Snow Plum Fox' || c.name === 'Frost Wolf') {
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.ellipse(p.x - w * 0.58, p.y - w * 0.42, w * 0.3, w * 0.16, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+    if (c.name === 'Snow Plum Fox') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.ellipse(p.x - w * 0.8, p.y - w * 0.58, w * 0.13, w * 0.09, -0.7, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (c.name === 'Tea Sparrow') {
+    ctx.fillStyle = '#e8862a';
+    ctx.beginPath();
+    ctx.moveTo(p.x + w * 0.62, p.y - w * 0.62 - flutter);
+    ctx.lineTo(p.x + w * 0.84, p.y - w * 0.54 - flutter);
+    ctx.lineTo(p.x + w * 0.62, p.y - w * 0.46 - flutter);
+    ctx.closePath(); ctx.fill();
+  }
   ctx.fillStyle = '#2e2e2e';
   ctx.beginPath(); ctx.arc(p.x + w * 0.5, p.y - w * 0.62 - flutter, Math.max(1.2, w * 0.04), 0, Math.PI * 2); ctx.fill();
   if (!flutter) {

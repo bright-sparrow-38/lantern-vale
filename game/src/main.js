@@ -1,9 +1,10 @@
 // Lantern Vale: ride the glow deer up one valley route, quest by quest,
 // lighting every lantern from the village gate to the summit.
-import { WORLD, QUESTS, CREATURES, LANTERN_QUESTS, LANTERN_TOTAL, buildScatter, buildGatherNodes, dailySeed, seededRandom } from './world.js';
+import { WORLD, QUESTS, CREATURES, LANTERN_QUESTS, LANTERN_TOTAL, GATHER_NEED, buildScatter, buildGatherNodes, dailySeed, seededRandom } from './world.js';
 import {
-  VIEW, drawSky, drawBackdrop, drawGround, drawScatter, drawLandmark,
-  drawQuestMarker, drawGatherNode, drawShadowBeast, drawCreature,
+  VIEW, drawSky, drawBackdrop, drawRegionSkyline, drawRegionParticles,
+  drawGround, drawScatter, drawLandmark,
+  drawQuestMarker, drawQuestNpc, drawGatherNode, drawShadowBeast, drawCreature,
   drawHero, drawForeground,
 } from './render.js';
 import { LANDMARKS } from './world.js';
@@ -87,10 +88,23 @@ function makeState() {
 const state = makeState();
 const keys = new Set();
 
-// One save, kept in the browser: progress survives leaving and returning,
-// and every screen reads the same state (R3 review full-flow check).
+// One save, kept in the browser in two copies with a checksum: progress
+// survives leaving and returning, a corrupted primary falls back to the
+// backup instead of zeroing the journey, and every screen reads the same
+// state (R3 review full-flow check; dual-copy hardening this round).
 const SAVE_KEY = 'lantern-vale-save-v1';
+const SAVE_BACKUP_KEY = 'lantern-vale-save-backup-v1';
 const shotMode = new URLSearchParams(location.search).has('shot');
+
+// FNV-1a: tiny, deterministic, plenty to catch a torn or tampered write.
+function checksum(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
 
 function syncCounts() {
   state.lanternsLit = state.litLanterns.length;
@@ -100,8 +114,9 @@ function syncCounts() {
 function saveGame() {
   if (shotMode) return;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 2,
+    const payload = JSON.stringify({
+      v: 3,
+      savedAt: Date.now(),
       player: state.player,
       questIndex: state.questIndex,
       questsDone: state.questsDone,
@@ -114,8 +129,30 @@ function saveGame() {
       gatherCount: state.gatherCount,
       nodesTaken: state.nodes.map((n) => n.taken),
       beasts: state.beasts.map((b) => ({ x: b.x, z: b.z, hp: b.hp })),
-    }));
+    });
+    const envelope = JSON.stringify({ sum: checksum(payload), payload });
+    // Backup first, then primary: a crash between the two still leaves
+    // one whole, checksummed copy, and load picks the newer savedAt.
+    localStorage.setItem(SAVE_BACKUP_KEY, envelope);
+    localStorage.setItem(SAVE_KEY, envelope);
   } catch { /* storage unavailable: the ride still goes on */ }
+}
+
+// Read one stored copy: v3 envelopes must pass their checksum; legacy
+// v1/v2 raw saves (no envelope) still load so old journeys survive.
+function readSaveCopy(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.payload === 'string') {
+      if (parsed.sum !== checksum(parsed.payload)) return null;
+      return JSON.parse(parsed.payload);
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 // Validate into a clean copy first and apply atomically: a damaged or old
@@ -123,9 +160,14 @@ function saveGame() {
 function loadGame() {
   if (shotMode) return;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return;
-    const s = JSON.parse(raw);
+    // Newest valid copy wins; a corrupted primary heals from the backup
+    // instead of dropping the journey to zero.
+    const primary = readSaveCopy(SAVE_KEY);
+    const backup = readSaveCopy(SAVE_BACKUP_KEY);
+    const s = [primary, backup]
+      .filter(Boolean)
+      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+    if (!s) return;
     const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt);
     const int = (v, lo, hi, dflt) => Math.round(num(v, lo, hi, dflt));
     const clean = {
@@ -135,11 +177,11 @@ function loadGame() {
       },
       questIndex: int(s.questIndex, 0, QUESTS.length, 0),
       questsDone: int(s.questsDone, 0, QUESTS.length, 0),
-      beastsRepelled: int(s.beastsRepelled, 0, 6, 0),
+      beastsRepelled: int(s.beastsRepelled, 0, QUESTS.filter((q) => q.kind === 'fight').length, 0),
       herbs: int(s.herbs, 0, 999, 0),
       oil: int(s.oil, 0, 999, 2),
       days: int(s.days, 1, 9999, 1),
-      gatherCount: int(s.gatherCount, 0, 2, 0),
+      gatherCount: int(s.gatherCount, 0, GATHER_NEED - 1, 0),
     };
     // v2 saves carry id sets; v1 carried bare counts. A v1 lantern count
     // reconstructs exactly (light quests complete in chain order); a v1
@@ -172,6 +214,9 @@ function loadGame() {
       }
     });
     if (state.questIndex >= QUESTS.length) state.screen = 'clear';
+    // Heal both copies from the validated state: legacy saves migrate to
+    // the checksummed envelope and a recovered backup rewrites primary.
+    saveGame();
   } catch { /* a broken save never blocks a fresh ride */ }
 }
 
@@ -226,10 +271,12 @@ function gather() {
   node.regrowAt = state.time + 75; // herbs regrow: gathering can never soft-lock a quest
   state.herbs++;
   toast(`Gathered ${node.name} · herbs ${state.herbs}`);
-  if (state.quest.kind === 'gather') {
+  // Only the quest's named item advances a gather quest — picking lotus
+  // pods does not cut spring bamboo.
+  if (state.quest.kind === 'gather' && node.name === state.quest.item) {
     state.gatherCount++;
-    if (state.gatherCount >= 3) completeQuest();
-    else toast(`${state.quest.title} — ${state.gatherCount} / 3`);
+    if (state.gatherCount >= GATHER_NEED) completeQuest();
+    else toast(`${state.quest.title} — ${state.gatherCount} / ${GATHER_NEED}`);
   }
   saveGame(); // after the count moves, so a reload resumes mid-quest exactly
 }
@@ -343,10 +390,16 @@ function update(dt) {
       state.metCreatures.push(i);
       syncCounts();
       saveGame();
-      toast(`Met the ${c.name} — codex ${state.creaturesMet} / 12`);
+      toast(`Met the ${c.name} — codex ${state.creaturesMet} / ${CREATURES.length}`);
     }
   });
   const q = state.quest;
+  // A fight beast driven off before its quest came up still counts when
+  // the chain reaches it — early bravery must never soft-lock the road.
+  if (q.kind === 'fight') {
+    const beast = state.beasts.find((b) => b.questId === q.id);
+    if (beast && beast.hp <= 0) completeQuest();
+  }
   state.nearTalk = distTo(q.x, q.z) < 26 && (q.kind === 'talk' || q.kind === 'deliver' || q.kind === 'light');
   state.nearGather = state.nodes.some((n) => !n.taken && distTo(n.x, n.z) < 24);
   state.nearFight = state.beasts.some((b) => b.hp > 0 && distTo(b.x, b.z) < 34);
@@ -359,7 +412,8 @@ function drawWorld() {
   const cam = { x: state.camX, z: state.player.z - 24 };
   drawSky(ctx, state);
   drawBackdrop(ctx, cam);
-  drawGround(ctx, cam);
+  drawRegionSkyline(ctx, cam, state);
+  drawGround(ctx, cam, state);
   // One painter pass, far to near: scatter, landmarks, nodes, beasts, creatures.
   const drawables = [];
   for (const lm of LANDMARKS) drawables.push({ z: lm.z, draw: () => drawLandmark(ctx, cam, lm, state) });
@@ -375,9 +429,11 @@ function drawWorld() {
     if (dz >= 24 && dz <= 430) drawScatter(ctx, cam, [item], state);
   }
   while (di < drawables.length) drawables[di++].draw();
+  drawQuestNpc(ctx, cam, state.quest, state);
   drawQuestMarker(ctx, cam, state.quest, state);
   drawHero(ctx, state);
   drawForeground(ctx, state);
+  drawRegionParticles(ctx, state);
   drawQuestPanel(ctx, state);
   drawCompass(ctx, state);
   drawMinimap(ctx, state);
@@ -445,11 +501,11 @@ function applyShot(name) {
     midJourney();
   } else if (name === 'clear') {
     state.screen = 'clear';
-    state.questsDone = 30;
+    state.questsDone = QUESTS.length;
     state.litLanterns = LANTERN_QUESTS.map((q) => q.id);
     state.metCreatures = CREATURES.map((_, i) => i);
     syncCounts();
-    state.beastsRepelled = 6;
+    state.beastsRepelled = QUESTS.filter((q) => q.kind === 'fight').length;
     state.days = 3;
   }
 }

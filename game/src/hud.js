@@ -1,7 +1,7 @@
 // Heads-up display: quest panel, compass, minimap, decision badges and the
 // content strip. Everything sits outside the hero's space, big and readable.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
-import { WORLD, REGIONS, LANDMARKS, LANTERN_TOTAL, regionAt } from './world.js';
+import { WORLD, REGIONS, LANDMARKS, LANTERN_TOTAL, QUESTS, CREATURES, regionAt } from './world.js';
 
 const INK = '#fff7e0';
 const PANEL = 'rgba(18,36,30,0.72)';
@@ -18,9 +18,15 @@ export function drawQuestPanel(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffd97a';
   ctx.font = '800 19px system-ui, sans-serif';
-  ctx.fillText(`QUEST ${quest.id} / 30 · ${quest.region.toUpperCase()}`, x + 74, y + 40);
+  ctx.fillText(`QUEST ${quest.id} / ${QUESTS.length} · ${quest.region.toUpperCase()}`, x + 74, y + 40);
   ctx.fillStyle = INK;
-  ctx.font = '700 27px system-ui, sans-serif';
+  // Long titles shrink to fit the panel instead of spilling past its edge.
+  let titleSize = 27;
+  ctx.font = `700 ${titleSize}px system-ui, sans-serif`;
+  while (ctx.measureText(quest.title).width > w - 92 && titleSize > 17) {
+    titleSize -= 1;
+    ctx.font = `700 ${titleSize}px system-ui, sans-serif`;
+  }
   ctx.fillText(quest.title, x + 74, y + 76);
   const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
   ctx.fillStyle = '#bfe3c8';
@@ -29,12 +35,12 @@ export function drawQuestPanel(ctx, state) {
   // The loop in one line: quests light lanterns, lanterns open the road.
   ctx.fillStyle = '#ffd97a';
   ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / 12`, x + 74, y + 128);
+  ctx.fillText(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / ${CREATURES.length}`, x + 74, y + 128);
   const barX = x + 74, barW = w - 98;
   ctx.fillStyle = 'rgba(255,247,224,0.25)';
   roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
   ctx.fillStyle = '#ffd65a';
-  roundRect(ctx, barX, y + 134, barW * state.questsDone / 30, 5, 2.5); ctx.fill();
+  roundRect(ctx, barX, y + 134, barW * state.questsDone / QUESTS.length, 5, 2.5); ctx.fill();
 }
 
 export function drawCompass(ctx, state) {
@@ -92,10 +98,11 @@ export function drawMinimap(ctx, state) {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
     ctx.setLineDash([7, 5]);
+    // The road in the world runs straight up the valley at x=0; the map
+    // draws that same road, not a prettier invented curve.
     ctx.beginPath();
     ctx.moveTo(mapX(0), mapY(10));
-    ctx.quadraticCurveTo(mapX(-24), mapY(320), mapX(8), mapY(560));
-    ctx.quadraticCurveTo(mapX(20), mapY(730), mapX(0), mapY(880));
+    ctx.lineTo(mapX(0), mapY(880));
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -207,7 +214,7 @@ export function drawContentStrip(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd97a';
   ctx.font = '800 24px system-ui, sans-serif';
-  ctx.fillText('4 REGIONS · 30 QUESTS · 12 CREATURES + DAILY', VIEW.w / 2, baseline);
+  ctx.fillText(`${REGIONS.length} REGIONS · ${QUESTS.length} QUESTS · ${CREATURES.length} CREATURES + DAILY`, VIEW.w / 2, baseline);
   ctx.fillStyle = 'rgba(255,247,224,0.92)';
   ctx.font = 'italic 600 19px Georgia, serif';
   ctx.textAlign = 'left';

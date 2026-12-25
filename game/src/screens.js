@@ -91,16 +91,16 @@ export function drawMapScreen(ctx, state) {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
     ctx.setLineDash([14, 10]);
+    // Same straight valley road the rider actually travels (x=0).
     ctx.beginPath();
     ctx.moveTo(mapX(0), mapY(16));
-    ctx.quadraticCurveTo(mapX(-30), mapY(300), mapX(10), mapY(520));
-    ctx.quadraticCurveTo(mapX(26), mapY(720), mapX(0), mapY(868));
+    ctx.lineTo(mapX(0), mapY(868));
     ctx.stroke();
   }
   ctx.setLineDash([]);
-  // Landmarks with names and elevation up the valley (the HUD's number is
-  // distance-to-target; the map's is elevation — never the same unit
-  // wearing two meanings, R3 review). Lit lanterns burn, unlit wait grey.
+  // Landmarks with names and how far north up the valley they stand (the
+  // HUD's number is distance-to-target; the map's is position — never the
+  // same unit wearing two meanings). Lit lanterns burn, unlit wait grey.
   ctx.font = '700 19px system-ui, sans-serif';
   LANDMARKS.forEach((lm) => {
     const lx = mapX(lm.x), ly = mapY(lm.z);
@@ -114,10 +114,13 @@ export function drawMapScreen(ctx, state) {
     ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, Math.PI * 2); ctx.fill();
     const east = lm.x > 30;
     ctx.textAlign = east ? 'right' : 'left';
-    const tx = east ? lx - 26 : lx + 26;
-    // Silver Falls label lifts clear of the quest star beside it.
-    const ty = lm.label === 'Silver Falls' ? ly - 20 : ly + 7;
-    const label = `${lm.label} · Elev. ${lm.z}m`;
+    // Silver Falls sits far east: its label hugs its own lantern above
+    // the stream instead of drifting back across the route.
+    const falls = lm.label === 'Silver Falls';
+    if (falls) ctx.textAlign = 'center';
+    const tx = falls ? lx : east ? lx - 26 : lx + 26;
+    const ty = falls ? ly - 24 : ly + 7;
+    const label = `${lm.label} · ${lm.z}m north`;
     ctx.strokeStyle = 'rgba(253,246,223,0.92)';
     ctx.lineWidth = 5;
     ctx.strokeText(label, tx, ty);
@@ -162,9 +165,9 @@ export function drawMapScreen(ctx, state) {
   ctx.fillText('Journey Ledger', lx + 26, my + 48);
   ctx.font = '700 22px system-ui, sans-serif';
   const rows = [
-    `Quests done   ${state.questsDone} / 30`,
+    `Quests done   ${state.questsDone} / ${QUESTS.length}`,
     `Lanterns lit  ${state.lanternsLit} / ${LANTERN_TOTAL}`,
-    `Creatures met ${state.creaturesMet} / 12`,
+    `Creatures met ${state.creaturesMet} / ${CREATURES.length}`,
     `Herbs carried ${state.herbs}`,
     `Oil in flask  ${state.oil}`,
   ];
@@ -228,7 +231,7 @@ export function drawCodexScreen(ctx, state) {
   ctx.fillText('CREATURES OF THE VALE', VIEW.w / 2, 84);
   ctx.font = 'italic 600 21px Georgia, serif';
   ctx.fillStyle = '#8a6428';
-  ctx.fillText(`Twelve neighbours, four regions — you have met ${state.creaturesMet} of 12.`, VIEW.w / 2, 118);
+  ctx.fillText(`Twelve neighbours, four regions — you have met ${state.creaturesMet} of ${CREATURES.length}.`, VIEW.w / 2, 118);
   const cols = 4, cardW = 272, cardH = 190, gapX = 24, gapY = 14;
   const startX = (VIEW.w - cols * cardW - (cols - 1) * gapX) / 2;
   const startY = 140;
@@ -315,6 +318,12 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
         ctx.stroke();
       }
       drawLanternGlow(ctx, cx + 80, cy - 32, 10);
+      // Cream spots and a white tail flag: deer, not horse.
+      ctx.fillStyle = 'rgba(255,240,210,0.9)';
+      for (const [dx, dy] of [[-24, 2], [2, 16], [-8, 24], [18, 4]]) {
+        ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy, 6, 4.5, 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.beginPath(); ctx.ellipse(cx - 50, cy + 2, 9, 15, 0.3, 0, Math.PI * 2); ctx.fill();
       eye(50, -16);
       break;
     }
@@ -329,6 +338,11 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
         ctx.stroke();
       }
       ctx.beginPath(); ctx.ellipse(cx - 6, cy + 12, 26, 15, -0.5, 0, Math.PI * 2); ctx.fill();
+      // Two pale wing bars across the folded wing.
+      ctx.strokeStyle = 'rgba(255,246,220,0.9)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - 24, cy + 4); ctx.lineTo(cx + 8, cy + 16); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 20, cy + 14); ctx.lineTo(cx + 6, cy + 24); ctx.stroke();
+      ctx.fillStyle = color;
       ctx.fillStyle = '#e8862a';
       ctx.beginPath();
       ctx.moveTo(cx + 52, cy - 20); ctx.lineTo(cx + 72, cy - 13); ctx.lineTo(cx + 52, cy - 6);
@@ -353,6 +367,13 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.beginPath(); ctx.arc(cx + 49, cy - 20, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#2e2e2e';
       ctx.beginPath(); ctx.ellipse(cx + 40, cy - 6, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      // A bamboo culm held in the black arm, leaves on top.
+      ctx.strokeStyle = '#3f9e57'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx + 26, cy + 44); ctx.lineTo(cx + 34, cy - 30); ctx.stroke();
+      ctx.fillStyle = '#57b96a';
+      for (const [dx, dy, a] of [[46, -34, -0.6], [24, -40, 0.5], [38, -48, -0.2]]) {
+        ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy, 13, 4.5, a, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.fillStyle = color; legs(30);
       break;
     }
@@ -365,6 +386,18 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       eye(24, -14); eye(52, -14);
       ctx.strokeStyle = 'rgba(20,80,40,0.6)'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(cx + 38, cy + 2, 16, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      // Pale throat pouch mid-croak and long toe fans.
+      ctx.fillStyle = 'rgba(230,255,220,0.9)';
+      ctx.beginPath(); ctx.ellipse(cx + 38, cy + 22, 17, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + s * 52, cy + 44);
+          ctx.lineTo(cx + s * 52 + i * 9, cy + 54);
+          ctx.stroke();
+        }
+      }
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.ellipse(cx - 44, cy + 40, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cx + 44, cy + 40, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -408,6 +441,14 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#d94f3d';
       ctx.beginPath(); ctx.arc(cx + 50, cy - 58, 6, 0, Math.PI * 2); ctx.fill();
+      // Black tail plumes sweeping behind the body.
+      ctx.strokeStyle = '#3a3f4a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 36, cy + 14 + i * 7);
+        ctx.quadraticCurveTo(cx - 62, cy + 22 + i * 8, cx - 76, cy + 40 + i * 6);
+        ctx.stroke();
+      }
       ctx.strokeStyle = color; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(cx, cy + 40); ctx.lineTo(cx, cy + 62); ctx.stroke();
       eye(56, -48);
@@ -423,6 +464,23 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
         ctx.lineTo(wx + 20, cy + 34);
       }
       ctx.fill();
+      // Hooded head, trailing sleeve arms, no legs at all: a reflection
+      // that refused to go home.
+      ctx.beginPath();
+      ctx.moveTo(cx + 14, cy - 38);
+      ctx.quadraticCurveTo(cx + 40, cy - 56, cx + 62, cy - 34);
+      ctx.quadraticCurveTo(cx + 44, cy - 30, cx + 38, cy - 44);
+      ctx.quadraticCurveTo(cx + 28, cy - 30, cx + 14, cy - 38);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 10; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + 30, cy + 12);
+      ctx.quadraticCurveTo(cx + 58, cy + 24, cx + 72, cy + 44);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 26, cy + 12);
+      ctx.quadraticCurveTo(cx - 52, cy + 26, cx - 60, cy + 46);
+      ctx.stroke();
       ctx.fillStyle = '#ffd65a';
       ctx.beginPath(); ctx.arc(cx + 44, cy - 24, 4.5, 0, Math.PI * 2); ctx.fill();
       break;
@@ -443,6 +501,17 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.beginPath();
       ctx.moveTo(cx - 50, cy + 10); ctx.lineTo(cx - 86, cy + 2); ctx.lineTo(cx - 84, cy + 22);
       ctx.lineTo(cx - 50, cy + 28); ctx.closePath(); ctx.fill();
+      // Shaggy chest mane spikes and a pale saddle: pack hunter.
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 34 - i * 4, cy + 18 + i * 6);
+        ctx.lineTo(cx + 48 - i * 4, cy + 30 + i * 6);
+        ctx.lineTo(cx + 28 - i * 4, cy + 30 + i * 6);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(cx - 8, cy + 2, 30, 10, -0.08, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
       legs(34, 22); eye(54, -12);
       break;
     }
@@ -460,6 +529,17 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
         ctx.closePath(); ctx.fill();
       }
       ctx.beginPath(); ctx.ellipse(cx - 58, cy + 2, 30, 17, -0.7, 0, Math.PI * 2); ctx.fill();
+      // White cheek ruff and dark ear backs.
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.ellipse(cx + 34, cy + 4, 15, 11, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(90,70,60,0.8)';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 38 + s * 17 - 6, cy - 30);
+        ctx.lineTo(cx + 38 + s * 17, cy - 56);
+        ctx.lineTo(cx + 38 + s * 17 + 7, cy - 30);
+        ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.ellipse(cx - 80, cy - 14, 13, 9, -0.7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = color;
@@ -485,33 +565,76 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       ctx.fillStyle = '#ffd65a';
       ctx.beginPath(); ctx.arc(cx + 14, cy - 26, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(cx + 34, cy - 26, 4.5, 0, Math.PI * 2); ctx.fill();
+      // Long clawed arm reaching out of the dark.
+      ctx.strokeStyle = color; ctx.lineWidth = 11; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + 40, cy + 6);
+      ctx.quadraticCurveTo(cx + 68, cy + 16, cx + 80, cy + 34);
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 80, cy + 34);
+        ctx.lineTo(cx + 92 + i * 4, cy + 48 + Math.abs(i) * -4);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'Shadow Pup': {
+      // Round pup body, floppy ears, stub tail wagging up, tongue out:
+      // a scrap of night that learned to bark, not a small wolf.
+      body(44, 32, 18); head(40, -14, 25); legs(26, 18);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(cx + 40 + s * 24, cy - 12, 10, 24, s * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = color; ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, cy + 12);
+      ctx.quadraticCurveTo(cx - 62, cy - 2, cx - 58, cy - 24);
+      ctx.stroke();
+      ctx.fillStyle = '#e88aa0';
+      ctx.beginPath(); ctx.ellipse(cx + 58, cy + 2, 7, 11, 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd65a';
+      ctx.beginPath(); ctx.arc(cx + 48, cy - 18, 4, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'Mist Lynx': {
+      // Tall ear tufts, cheek ruff, bobtail, faint spots: the lynx is
+      // all ears and attitude, nothing like the pup.
+      body(46, 29, 18); head(42, -16, 23); legs(28, 22);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + 42 + s * 15 - 8, cy - 32);
+        ctx.lineTo(cx + 42 + s * 15, cy - 58);
+        ctx.lineTo(cx + 42 + s * 15 + 9, cy - 32);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx + 42 + s * 15, cy - 56);
+        ctx.lineTo(cx + 42 + s * 19, cy - 72);
+        ctx.stroke();
+        // Cheek ruff spikes.
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(cx + 42 + s * 20, cy - 8);
+        ctx.lineTo(cx + 42 + s * 36, cy + 2);
+        ctx.lineTo(cx + 42 + s * 18, cy + 8);
+        ctx.closePath(); ctx.fill();
+      }
+      // Bobtail with a dark tip.
+      ctx.beginPath(); ctx.ellipse(cx - 50, cy + 6, 13, 10, -0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(40,60,80,0.55)';
+      ctx.beginPath(); ctx.ellipse(cx - 58, cy - 1, 7, 6, -0.6, 0, Math.PI * 2); ctx.fill();
+      for (const [dx, dy] of [[-22, 8], [2, 20], [-6, 2], [16, 12]]) {
+        ctx.beginPath(); ctx.arc(cx + dx, cy + dy, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      eye(50, -20);
       break;
     }
     default: {
-      // Pup and lynx: pointed ears, curled tail.
-      body(46, 30); head(42, -12, 24); legs();
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + 42 + s * 16 - 8, cy - 28);
-        ctx.lineTo(cx + 42 + s * 16, cy - 54);
-        ctx.lineTo(cx + 42 + s * 16 + 9, cy - 28);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.moveTo(cx - 44, cy + 8);
-      ctx.quadraticCurveTo(cx - 70, cy - 6, cx - 66, cy - 30);
-      ctx.quadraticCurveTo(cx - 48, cy - 16, cx - 38, cy + 20);
-      ctx.closePath(); ctx.fill();
-      if (c.name === 'Mist Lynx') {
-        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round';
-        for (const s of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(cx + 42 + s * 16, cy - 52);
-          ctx.lineTo(cx + 42 + s * 20, cy - 66);
-          ctx.stroke();
-        }
-      }
-      eye(50, -16);
+      body(46, 30); head(42, -12, 24); legs(); eye(50, -16);
     }
   }
 }
@@ -550,22 +673,26 @@ export function drawClearScreen(ctx, state) {
   ctx.fillText('The vale is lit — every lantern answers the summit.', VIEW.w / 2, 196);
   // Stage marker, earned piece by piece: JOURNEY COMPLETE for finishing
   // the chain, FULL COLLECTION only when every lantern and creature is in.
-  const collected = state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= 12;
+  const collected = state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= CREATURES.length;
   ctx.font = '800 21px system-ui, sans-serif';
   ctx.fillStyle = '#ffd65a';
   ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 238);
   // Four region stamps: the journey's chapters, each sealed as crossed.
   ctx.font = '800 17px system-ui, sans-serif';
   REGIONS.forEach((r, i) => {
+    // A stamp is earned only when every quest in that region is done —
+    // the chain completes in order, so done ids are 1..questsDone.
+    const regionQuests = QUESTS.filter((q) => q.region === r.name);
+    const sealed = regionQuests.length > 0 && regionQuests.every((q) => q.id <= state.questsDone);
     const sx = VIEW.w / 2 + (i - 1.5) * 232;
     ctx.save();
     ctx.translate(sx, 292);
     ctx.rotate((i % 2 ? 1 : -1) * 0.045);
-    ctx.strokeStyle = 'rgba(255,214,90,0.9)';
+    ctx.strokeStyle = sealed ? 'rgba(255,214,90,0.9)' : 'rgba(200,190,170,0.45)';
     ctx.lineWidth = 2.5;
     roundRect(ctx, -104, -24, 208, 48, 10); ctx.stroke();
-    ctx.fillStyle = '#ffe9b8';
-    ctx.fillText(`✓ ${r.name.toUpperCase()}`, 0, 7);
+    ctx.fillStyle = sealed ? '#ffe9b8' : 'rgba(220,210,190,0.55)';
+    ctx.fillText(`${sealed ? '✓' : '·'} ${r.name.toUpperCase()}`, 0, 7);
     ctx.restore();
   });
   // Settlement ledger card.
@@ -576,8 +703,8 @@ export function drawClearScreen(ctx, state) {
   ctx.lineWidth = 3;
   roundRect(ctx, x, y, cardW, cardH, 22); ctx.stroke();
   // S is earned, not default: all quests, all lanterns, all creatures.
-  const full = state.questsDone >= 30 && state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= 12;
-  const grade = full ? 'S' : state.questsDone >= 22 ? 'A' : 'B';
+  const full = state.questsDone >= QUESTS.length && state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= CREATURES.length;
+  const grade = full ? 'S' : state.questsDone >= Math.ceil(QUESTS.length * 0.73) ? 'A' : 'B';
   ctx.fillStyle = '#a33b2a';
   ctx.font = '800 96px Georgia, serif';
   ctx.fillText(grade, x + 96, y + 138);
@@ -593,9 +720,9 @@ export function drawClearScreen(ctx, state) {
   ctx.fillStyle = '#4a3208';
   ctx.font = '700 26px system-ui, sans-serif';
   const rows = [
-    ['Quests completed', `${state.questsDone} / 30`],
+    ['Quests completed', `${state.questsDone} / ${QUESTS.length}`],
     ['Lanterns lit', `${state.lanternsLit} / ${LANTERN_TOTAL}`],
-    ['Creatures met', `${state.creaturesMet} / 12`],
+    ['Creatures met', `${state.creaturesMet} / ${CREATURES.length}`],
     ['Shadow beasts repelled', `${state.beastsRepelled}`],
     ['Days on the road', `${state.days}`],
   ];

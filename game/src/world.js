@@ -65,9 +65,18 @@ const QUEST_DEFS = [
   ['talk', 'Watch the vale light up', 0, 850],
 ];
 
+// Gather quests each want three of one named item; the item lives on the
+// quest so nodes, toasts and counting all read the same truth.
+export const GATHER_NEED = 3;
+const GATHER_ITEMS = {
+  2: 'Glow Herb', 7: 'Spring Bamboo', 10: 'Jade Mushroom', 13: 'Lotus Pod',
+  18: 'Snow Plum', 22: 'Ember Stone', 26: 'Star Flower',
+};
+
 export const QUESTS = QUEST_DEFS.map((q, i) => ({
   id: i + 1, kind: q[0], title: q[1], x: q[2], z: q[3],
   region: regionAt(q[3]).name,
+  item: GATHER_ITEMS[i + 1] || null,
 }));
 
 // The great lanterns are exactly the light quests — six, not a number any
@@ -122,8 +131,11 @@ export function buildScatter() {
     if (region.id === 'village' && Math.abs(x) < 70 && rand() < 0.55) kind = 'house';
     if (region.id === 'village' && kind === 'pine') kind = 'tree';
     if (region.id === 'lake' && x < -40 && rand() < 0.65) kind = 'reed';
+    if (region.id === 'lake' && x < -26 && kind === 'house') kind = 'reed'; // no houses on the water
     if (region.id === 'lake' && x > 38 && rand() < 0.34) kind = 'house';
     if (region.id === 'lake' && kind === 'bamboo') kind = 'tree';
+    if (region.id === 'snow' && kind === 'house') kind = 'pine'; // nobody lives on the ridge
+    if (region.id === 'bamboo' && kind === 'house') kind = 'bamboo';
     items.push({ kind, x, z, s: 0.8 + rand() * 0.7, tone: rand() });
   }
   // Lantern posts line the whole route, alternating sides.
@@ -136,12 +148,32 @@ export function buildScatter() {
 export function buildGatherNodes() {
   const rand = seededRandom(777);
   const nodes = [];
-  const names = ['Glow Herb', 'Spring Bamboo', 'Jade Mushroom', 'Lotus Pod', 'Snow Plum', 'Ember Stone', 'Star Flower'];
-  for (let i = 0; i < 42; i++) {
+  // Every gather quest gets five nodes of its own item around its target,
+  // so the named item is always findable where the quest sends you (and
+  // regrowth means pre-gathering can never starve it).
+  for (const q of QUESTS) {
+    if (q.kind !== 'gather') continue;
+    for (let i = 0; i < 5; i++) {
+      nodes.push({
+        name: q.item,
+        x: Math.max(-112, Math.min(112, q.x + (rand() * 2 - 1) * 42)),
+        z: Math.max(18, Math.min(884, q.z + (rand() * 2 - 1) * 46)),
+        taken: false,
+      });
+    }
+  }
+  // Ambient nodes carry the item of the region they grow in, never a
+  // lotus pod in the snow.
+  const regionItem = {
+    village: 'Glow Herb', bamboo: 'Jade Mushroom',
+    lake: 'Lotus Pod', snow: 'Snow Plum',
+  };
+  for (let i = 0; i < 14; i++) {
+    const z = 40 + rand() * 800;
     nodes.push({
-      name: names[i % names.length],
+      name: regionItem[regionAt(z).id],
       x: (rand() * 2 - 1) * 95,
-      z: 40 + rand() * 800,
+      z,
       taken: false,
     });
   }
