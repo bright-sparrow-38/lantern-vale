@@ -481,14 +481,15 @@ function applyShot(name) {
     syncCounts();
   };
   if (name === 'play') {
-    // Standing before the choice (GPT optimisation round): the pier
-    // spur peels left to the lake wraith, the main road runs right to
-    // the falls and shrine — two ways on, readable with text covered.
-    state.player = { x: -4, z: 496 };
-    // Camera nudged right, gaze back left (GPT optimisation round 2):
-    // the eye can travel spur road -> pier -> wraith on the water in
-    // one sweep, while the main road still runs to the shrine tower.
-    state.camX = -4 * 0.82 + 3;
+    // The choice made visible (GPT optimisation round 3): the rider
+    // has taken the pier spur and closed on the lake wraith until the
+    // lantern aura itself touches it — beast smoking at the ring's
+    // edge, main road still running right to the shrine. Light or
+    // fight, readable with text covered.
+    state.player = { x: -14, z: 528 };
+    // Gaze swung left so the wraith stands right at the aura ring's
+    // edge on screen: one complete bright arc between deer and beast.
+    state.camX = -14 * 0.82 - 9;
     midJourney();
     state.herbs = 4;
     state.oil = 3;
@@ -514,9 +515,9 @@ function applyShot(name) {
     state.toastUntil = 0;
   } else if (name === 'map') {
     state.screen = 'map';
-    // Same save, same spot as the cover: YOU stands at the fork the
-    // cover is riding into, quest star on the wraith down the spur.
-    state.player = { x: -4, z: 496 };
+    // Same save, same spot as the cover: YOU stands on the pier spur
+    // where the cover rides, quest diamond on the wraith ahead.
+    state.player = { x: -14, z: 528 };
     midJourney();
     state.herbs = 4;
     state.oil = 3;

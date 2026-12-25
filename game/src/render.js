@@ -936,11 +936,11 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   // Recoiling from lantern light: smoke sheds off its back and it leans
   // away from the ring it cannot enter (R3 review, third round).
   if (beast.recoiling) {
-    for (let i = 0; i < 5; i++) {
-      const sx = p.x - w * 0.3 + i * w * 0.16;
-      const sy = p.y - h * (0.85 + (i % 3) * 0.22) - Math.sin(state.time * 3 + i * 1.7) * h * 0.05;
-      ctx.fillStyle = 'rgba(58,58,88,0.55)';
-      ctx.beginPath(); ctx.arc(sx, sy, w * (0.13 + (i % 2) * 0.06), 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const sx = p.x - w * 0.36 + i * w * 0.13;
+      const sy = p.y - h * (0.88 + (i % 3) * 0.26) - Math.sin(state.time * 3 + i * 1.7) * h * 0.05;
+      ctx.fillStyle = 'rgba(52,52,84,0.62)';
+      ctx.beginPath(); ctx.arc(sx, sy, w * (0.16 + (i % 2) * 0.07), 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = 'rgba(24,24,44,0.4)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
@@ -1127,15 +1127,15 @@ export function drawCreature(ctx, cam, c, state) {
 // reads, while the lake encounter holds the left midground and the road
 // diagonals past the shoulder to the shrine.
 export function drawHero(ctx, state) {
-  // The lantern aura: a warm ring of safe light on the road around the
-  // rider. Shadow beasts stop at its edge — the loop made visible.
+  // The lantern aura: a warm ring of safe light around the rider.
+  // Shadow beasts stop at its edge — the loop made visible.
   const auraX = 742, auraY = VIEW.h - 140;
   ctx.save();
   ctx.translate(auraX, auraY);
   ctx.scale(1, 0.3);
   const aura = ctx.createRadialGradient(0, 0, 36, 0, 0, 248);
-  aura.addColorStop(0, 'rgba(255,224,145,0.58)');
-  aura.addColorStop(0.72, 'rgba(255,205,100,0.3)');
+  aura.addColorStop(0, 'rgba(255,224,145,0.5)');
+  aura.addColorStop(0.72, 'rgba(255,205,100,0.24)');
   aura.addColorStop(1, 'rgba(255,205,100,0)');
   ctx.fillStyle = aura;
   ctx.beginPath(); ctx.arc(0, 0, 248, 0, Math.PI * 2); ctx.fill();
@@ -1143,6 +1143,20 @@ export function drawHero(ctx, state) {
   ctx.lineWidth = 6;
   ctx.setLineDash([16, 10]);
   ctx.beginPath(); ctx.arc(0, 0, 228, 0, Math.PI * 2); ctx.stroke();
+  // The arc facing a recoiling beast burns bright: the light is
+  // visibly doing the holding-back (GPT optimisation round 3).
+  const beastNear = state.beasts.some((b) => b.hp > 0 && b.recoiling &&
+    Math.hypot(b.x - state.player.x, b.z - state.player.z) < 36);
+  if (beastNear) {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,205,100,0.9)';
+    ctx.lineWidth = 13;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 228, Math.PI * 0.82, Math.PI * 1.18); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,246,205,0.95)';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, 0, 228, Math.PI * 0.88, Math.PI * 1.12); ctx.stroke();
+  }
   ctx.restore();
   ctx.setLineDash([]);
   ctx.save();
