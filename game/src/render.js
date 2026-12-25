@@ -2,25 +2,9 @@
 // the valley runs to a horizon of snow peaks, and every landmark, lantern
 // post and creature is projected by depth so the route reads at a glance.
 import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
+import { VIEW, project } from './projection.js';
 
-// Camera pulled back and horizon lifted (R3 review): more valley, more
-// horizon layers, hero no longer fills the frame. The vanishing point sits
-// right of centre (GPT judge round): the road runs diagonally up to the
-// shrine in the right third while the lake shore and its encounters own
-// the left of the frame — two destinations readable in one glance.
-export const VIEW = { w: 1280, h: 800, horizon: 314, focal: 850, camH: 8.6, cx: 730 };
-
-export function project(cam, x, z) {
-  const dz = z - cam.z;
-  if (dz < 1.5) return null;
-  const scale = VIEW.focal / dz;
-  return {
-    x: VIEW.cx + (x - cam.x) * scale,
-    y: VIEW.horizon + VIEW.camH * scale,
-    scale,
-    dz,
-  };
-}
+export { VIEW };
 
 function lerp(a, b, t) { return a + (b - a) * t; }
 
@@ -106,8 +90,9 @@ export function drawBackdrop(ctx, cam) {
   ctx.fillStyle = beam;
   ctx.fillRect(summitX - 8, 104, 16, VIEW.horizon - 104);
   drawLanternGlow(ctx, summitX, 196, 15);
-  // Far snow range across the whole horizon.
-  ctx.fillStyle = '#5f96c9';
+  // Far snow range across the whole horizon, contrast lowered so the
+  // quest marker stays the brightest gold in frame (GPT 9-point round).
+  ctx.fillStyle = '#7fa8cc';
   ctx.beginPath();
   ctx.moveTo(-40, VIEW.horizon + 8);
   const peaks = [[-40, 300], [90, 196], [210, 268], [330, 150], [470, 244], [590, 118], [720, 228], [845, 142], [975, 252], [1090, 178], [1210, 262], [1330, 206]];
@@ -589,7 +574,7 @@ function drawLanternPost(ctx, p, s, tone, lit) {
   // a lantern changes the world you can see, not just a counter.
   if (lit) {
     const ring = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, h * 0.85);
-    ring.addColorStop(0, 'rgba(255,214,110,0.5)');
+    ring.addColorStop(0, 'rgba(255,214,110,0.3)');
     ring.addColorStop(1, 'rgba(255,214,110,0)');
     ctx.fillStyle = ring;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, h * 0.85, h * 0.24, 0, 0, Math.PI * 2); ctx.fill();
@@ -1165,7 +1150,8 @@ export function drawHero(ctx, state) {
   ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
   const baseY = VIEW.h + 26;
-  const bob = state.moving ? Math.abs(Math.sin(state.time * 7)) * 10 : Math.sin(state.time * 1.8) * 3;
+  const gait = state.gaitPhase || 0;
+  const bob = state.moving ? Math.abs(Math.sin(gait)) * 10 : Math.sin(state.time * 1.8) * 3;
   const y = baseY - bob;
   // Ground shadow.
   ctx.fillStyle = 'rgba(30,60,30,0.3)';
@@ -1198,7 +1184,7 @@ export function drawHero(ctx, state) {
   ctx.beginPath(); ctx.ellipse(cx + 148, y - 92, 52, 84, -0.25, 0, Math.PI * 2); ctx.fill();
   // Hind legs mid-stride below the haunches, hooves dark against the
   // road: the mount is going somewhere, not parked (polish round).
-  const stride = state.moving ? Math.sin(state.time * 7) * 24 : 0;
+  const stride = state.moving ? Math.sin(gait) * 24 : 0;
   for (const s of [-1, 1]) {
     const lift = s < 0 ? stride : -stride;
     ctx.strokeStyle = '#9a6836';

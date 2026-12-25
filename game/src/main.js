@@ -13,6 +13,7 @@ import {
   drawStatusBar, drawToast,
 } from './hud.js';
 import { drawMapScreen, drawCodexScreen, drawClearScreen } from './screens.js';
+import { writeSaveCopies, readNewestSave } from './persistence.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -57,6 +58,8 @@ function makeState() {
     player: { x: 0, z: 24 },
     camX: 0,
     moving: false,
+    speed: 0,
+    gaitPhase: 0,
     questIndex: 0,
     quest: QUESTS[0],
     questsDone: 0,
@@ -92,19 +95,7 @@ const keys = new Set();
 // survives leaving and returning, a corrupted primary falls back to the
 // backup instead of zeroing the journey, and every screen reads the same
 // state (R3 review full-flow check; dual-copy hardening this round).
-const SAVE_KEY = 'lantern-vale-save-v1';
-const SAVE_BACKUP_KEY = 'lantern-vale-save-backup-v1';
 const shotMode = new URLSearchParams(location.search).has('shot');
-
-// FNV-1a: tiny, deterministic, plenty to catch a torn or tampered write.
-function checksum(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
-}
 
 function syncCounts() {
   state.lanternsLit = state.litLanterns.length;
@@ -130,43 +121,18 @@ function saveGame() {
       nodesTaken: state.nodes.map((n) => n.taken),
       beasts: state.beasts.map((b) => ({ x: b.x, z: b.z, hp: b.hp })),
     });
-    const envelope = JSON.stringify({ sum: checksum(payload), payload });
-    // Backup first, then primary: a crash between the two still leaves
-    // one whole, checksummed copy, and load picks the newer savedAt.
-    localStorage.setItem(SAVE_BACKUP_KEY, envelope);
-    localStorage.setItem(SAVE_KEY, envelope);
+    writeSaveCopies(payload);
   } catch { /* storage unavailable: the ride still goes on */ }
-}
-
-// Read one stored copy: v3 envelopes must pass their checksum; legacy
-// v1/v2 raw saves (no envelope) still load so old journeys survive.
-function readSaveCopy(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.payload === 'string') {
-      if (parsed.sum !== checksum(parsed.payload)) return null;
-      return JSON.parse(parsed.payload);
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 // Validate into a clean copy first and apply atomically: a damaged or old
 // save can never leave half-applied progress behind (self-audit P0).
+// Storage mechanics live in persistence.js; validation stays here with
+// the state shape it protects.
 function loadGame() {
   if (shotMode) return;
   try {
-    // Newest valid copy wins; a corrupted primary heals from the backup
-    // instead of dropping the journey to zero.
-    const primary = readSaveCopy(SAVE_KEY);
-    const backup = readSaveCopy(SAVE_BACKUP_KEY);
-    const s = [primary, backup]
-      .filter(Boolean)
-      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+    const s = readNewestSave();
     if (!s) return;
     const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt);
     const int = (v, lo, hi, dflt) => Math.round(num(v, lo, hi, dflt));
@@ -342,6 +308,11 @@ function update(dt) {
   if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
   if (keys.has('d') || keys.has('arrowright')) mx += 1;
   state.moving = mx !== 0 || mz !== 0;
+  // Gait is driven by actual ground speed, not wall time: the deer's
+  // legs cycle faster at a gallop and freeze the moment you stop, so
+  // a still frame's stride honestly reports the motion (9-point round).
+  state.speed = state.moving ? speed : 0;
+  state.gaitPhase += state.speed * dt * 0.27;
   // Camera eases after the rider instead of snapping to every step, so
   // turning reads as a smooth follow with no jitter (R3 review check).
   state.camX += (state.player.x * 0.82 - state.camX) * (1 - Math.exp(-dt * 4));
@@ -486,18 +457,21 @@ function applyShot(name) {
     // lantern aura itself touches it — beast smoking at the ring's
     // edge, main road still running right to the shrine. Light or
     // fight, readable with text covered.
-    state.player = { x: -14, z: 528 };
-    // Gaze swung left so the wraith stands right at the aura ring's
-    // edge on screen: one complete bright arc between deer and beast.
-    state.camX = -14 * 0.82 - 9;
+    // Standing before the choice (GPT 9-point round): backed up to the
+    // fork itself, rider in the lower third, left spur running to the
+    // pier and wraith, main road keeping its vanishing point right.
+    state.player = { x: -6, z: 500 };
+    state.camX = -6 * 0.82 + 4;
     midJourney();
     state.herbs = 4;
     state.oil = 3;
     state.moving = true;
+    state.speed = 26;
+    state.gaitPhase = 1.1;
     const beast = state.beasts.find((b) => b.questId === 14);
     // The wraith recoils at the edge of the lantern aura, smoking, at
     // its real quest target: light touching shadow, no caption needed.
-    if (beast) { beast.x = -32; beast.z = 552; beast.hp = 2; beast.recoiling = true; }
+    if (beast) { beast.x = -37; beast.z = 555; beast.hp = 2; beast.recoiling = true; }
     state.nodes[0] = { name: 'Lotus Pod', x: 24, z: 545, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
     // Creature behaviour in the world: carp mid-leap, crane one-legged.
@@ -515,9 +489,9 @@ function applyShot(name) {
     state.toastUntil = 0;
   } else if (name === 'map') {
     state.screen = 'map';
-    // Same save, same spot as the cover: YOU stands on the pier spur
-    // where the cover rides, quest diamond on the wraith ahead.
-    state.player = { x: -14, z: 528 };
+    // Same save, same spot as the cover: YOU stands at the fork where
+    // the cover rides, quest diamond on the wraith ahead.
+    state.player = { x: -6, z: 500 };
     midJourney();
     state.herbs = 4;
     state.oil = 3;
@@ -536,6 +510,8 @@ function applyShot(name) {
     state.days = 3;
     // Still riding into the summit frame, mid-stride (GPT review).
     state.moving = true;
+    state.speed = 26;
+    state.gaitPhase = 2.2;
   }
 }
 
