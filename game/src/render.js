@@ -782,7 +782,10 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   }
   // Name plate with distance: the landmark pulls you forward by name.
   // Suppressed on the settlement backdrop, where the title owns the top.
-  if (showLabel && p.dz < 240) {
+  // One secondary name plate at most in a frame (GPT optimisation
+  // round): only a landmark you are nearly at earns its plate; farther
+  // ones pull by silhouette and light pillar, not floating text.
+  if (showLabel && p.dz < 175) {
     const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
@@ -846,6 +849,17 @@ export function drawQuestMarker(ctx, cam, quest, state) {
   ctx.font = `800 ${r * 1.05}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('!', p.x, dy + r * 0.38);
+  // The distance rides beside the diamond it belongs to (GPT
+  // optimisation round), not in the quest panel across the screen.
+  const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
+  ctx.font = '800 19px system-ui, sans-serif';
+  const label = `${dist}m`;
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = 'rgba(20,34,28,0.62)';
+  roundRect(ctx, p.x + r + 8, dy - 15, tw + 20, 30, 15); ctx.fill();
+  ctx.fillStyle = '#ffd65a';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, p.x + r + 18, dy + 7);
 }
 
 // The person a talk or deliver quest sends you to, standing at the marker
@@ -1127,16 +1141,16 @@ export function drawHero(ctx, state) {
   ctx.save();
   ctx.translate(auraX, auraY);
   ctx.scale(1, 0.3);
-  const aura = ctx.createRadialGradient(0, 0, 36, 0, 0, 300);
-  aura.addColorStop(0, 'rgba(255,224,145,0.66)');
-  aura.addColorStop(0.72, 'rgba(255,205,100,0.38)');
+  const aura = ctx.createRadialGradient(0, 0, 36, 0, 0, 248);
+  aura.addColorStop(0, 'rgba(255,224,145,0.58)');
+  aura.addColorStop(0.72, 'rgba(255,205,100,0.3)');
   aura.addColorStop(1, 'rgba(255,205,100,0)');
   ctx.fillStyle = aura;
-  ctx.beginPath(); ctx.arc(0, 0, 300, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, 248, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,236,175,0.95)';
   ctx.lineWidth = 6;
   ctx.setLineDash([16, 10]);
-  ctx.beginPath(); ctx.arc(0, 0, 276, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 228, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   ctx.setLineDash([]);
   ctx.save();

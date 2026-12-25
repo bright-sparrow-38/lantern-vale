@@ -1,67 +1,38 @@
 // Heads-up display: quest panel, compass, minimap, decision badges and the
 // content strip. Everything sits outside the hero's space, big and readable.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
-import { WORLD, REGIONS, LANDMARKS, LANTERN_TOTAL, QUESTS, CREATURES, regionAt } from './world.js';
+import { WORLD, REGIONS, LANDMARKS, QUESTS } from './world.js';
 
 const INK = '#fff7e0';
 const PANEL = 'rgba(18,36,30,0.72)';
 
 export function drawQuestPanel(ctx, state) {
   const quest = state.quest;
-  const x = 26, y = 24, w = 414;
-  // The toast lives inside the panel (GPT re-review): one box owns the
-  // top-left, no separate bar floating under it.
-  const toastOn = state.toast && state.time <= state.toastUntil;
-  const h = toastOn ? 178 : 142;
+  // Two lines only (GPT optimisation round): at contact-sheet size the
+  // panel must not eat the scene — quest line, then the objective in
+  // big type. Progress counts live on the map ledger, the distance
+  // rides beside the quest diamond itself, and the toast is its own
+  // transient pill, so nothing here repeats what the frame shows.
+  const x = 26, y = 24, w = 372, h = 98;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
   ctx.lineWidth = 2;
   roundRect(ctx, x, y, w, h, 16); ctx.stroke();
-  drawLanternGlow(ctx, x + 40, y + 44, 17);
+  drawLanternGlow(ctx, x + 38, y + 49, 17);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffd97a';
   ctx.font = '800 19px system-ui, sans-serif';
-  ctx.fillText(`QUEST ${quest.id} / ${QUESTS.length} · ${quest.region.toUpperCase()}`, x + 74, y + 40);
+  ctx.fillText(`QUEST ${quest.id} / ${QUESTS.length} · ${quest.region.toUpperCase()}`, x + 72, y + 38);
   ctx.fillStyle = INK;
   // Long titles shrink to fit the panel instead of spilling past its edge.
-  let titleSize = 27;
+  let titleSize = 28;
   ctx.font = `700 ${titleSize}px system-ui, sans-serif`;
-  while (ctx.measureText(quest.title).width > w - 92 && titleSize > 17) {
+  while (ctx.measureText(quest.title).width > w - 90 && titleSize > 17) {
     titleSize -= 1;
     ctx.font = `700 ${titleSize}px system-ui, sans-serif`;
   }
-  ctx.fillText(quest.title, x + 74, y + 76);
-  const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
-  // Every panel line shrinks to fit: no text ever spills past the border,
-  // whatever the quest title or distance (polish round).
-  const fitLine = (text, size, weight, maxW) => {
-    let s = size;
-    ctx.font = `${weight} ${s}px system-ui, sans-serif`;
-    while (ctx.measureText(text).width > maxW && s > 13) {
-      s -= 1;
-      ctx.font = `${weight} ${s}px system-ui, sans-serif`;
-    }
-    return text;
-  };
-  ctx.fillStyle = '#bfe3c8';
-  ctx.fillText(fitLine(`Follow the light pillar · Distance ${dist}m`, 19, 600, w - 92), x + 74, y + 104);
-  // The loop in one line: quests light lanterns, lanterns open the road.
-  ctx.fillStyle = '#ffd97a';
-  ctx.fillText(fitLine(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / ${CREATURES.length}`, 17, 700, w - 92), x + 74, y + 128);
-  const barX = x + 74, barW = w - 98;
-  ctx.fillStyle = 'rgba(255,247,224,0.25)';
-  roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
-  ctx.fillStyle = '#ffd65a';
-  roundRect(ctx, barX, y + 134, barW * state.questsDone / QUESTS.length, 5, 2.5); ctx.fill();
-  if (toastOn) {
-    ctx.strokeStyle = 'rgba(255,217,122,0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x + 20, y + 148); ctx.lineTo(x + w - 20, y + 148); ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.font = '700 17px system-ui, sans-serif';
-    ctx.fillText(state.toast, x + 20, y + 169, w - 40);
-  }
+  ctx.fillText(quest.title, x + 72, y + 76);
 }
 
 export function drawCompass(ctx, state) {
@@ -82,25 +53,14 @@ export function drawCompass(ctx, state) {
   ctx.beginPath();
   ctx.moveTo(tickX, y + 40); ctx.lineTo(tickX - 8, y + 54); ctx.lineTo(tickX + 8, y + 54);
   ctx.closePath(); ctx.fill();
-  // The region name plate sits at the left, over the shore side of the
-  // frame, instead of stacking with the landmark plate under the compass
-  // (GPT re-review: each destination label near its own scenery).
-  ctx.font = '700 21px system-ui, sans-serif';
-  const regionName = regionAt(state.player.z).name;
-  const rw = ctx.measureText(regionName).width;
-  const toastOn = state.toast && state.time <= state.toastUntil;
-  const ry = toastOn ? 212 : 176;
-  ctx.fillStyle = PANEL;
-  roundRect(ctx, 26, ry, rw + 32, 34, 17); ctx.fill();
-  ctx.fillStyle = INK;
-  ctx.textAlign = 'left';
-  ctx.fillText(regionName, 42, ry + 24);
+  // No region name plate (GPT optimisation round): the quest panel
+  // already names the region, and the shore itself says where you are.
 }
 
 export function drawMinimap(ctx, state) {
   // Enlarged (R3 review): route, landmarks and the quest star must stay
   // readable at thumbnail size.
-  const w = 240, h = 308, x = VIEW.w - w - 24, y = 22;
+  const w = 228, h = 292, x = VIEW.w - w - 24, y = 22;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
@@ -242,13 +202,16 @@ export function star(ctx, x, y, rOuter, rInner) {
 
 // The decision moment, three readable choices at the bottom right.
 export function drawDecisionBadges(ctx, state) {
+  // Only actions that can actually be taken right now are shown
+  // (GPT optimisation round): a greyed-out Talk is noise at thumbnail
+  // size; the live choices burn amber and own the corner.
   const badges = [
     ['E', 'Talk', state.nearTalk],
     ['F', 'Gather', state.nearGather],
     ['⚔', 'Fight', state.nearFight],
-  ];
+  ].filter((b) => b[2]);
   const bw = 148, bh = 54, gap = 12;
-  let x = VIEW.w - 26 - bw * 3 - gap * 2;
+  let x = VIEW.w - 26 - bw * badges.length - gap * Math.max(0, badges.length - 1);
   const y = VIEW.h - 74;
   for (const [key, label, active] of badges) {
     // Available actions burn amber; unavailable ones sit dim and quiet so
@@ -282,7 +245,7 @@ export function drawDecisionBadges(ctx, state) {
 export function drawStatusBar(ctx, state) {
   const x = 26, y = VIEW.h - 74;
   ctx.fillStyle = PANEL;
-  roundRect(ctx, x, y, 330, 54, 14); ctx.fill();
+  roundRect(ctx, x, y, 372, 54, 14); ctx.fill();
   ctx.textAlign = 'left';
   ctx.font = '800 22px system-ui, sans-serif';
   // No fake hearts: the aura keeps beasts off, so the bar shows only real
@@ -297,6 +260,19 @@ export function drawStatusBar(ctx, state) {
 
 // No bottom promo strip (GPT judge round): the title already carries the
 // content count, and the frame's bottom belongs to the deer and the road.
-// The toast renders inside the quest panel (drawQuestPanel); this stays
-// as a no-op so the draw order in main.js needs no special case.
-export function drawToast(ctx, state) {}
+// The toast is a transient pill above the status bar — feedback while
+// playing, never a permanent explanation line in the frame.
+export function drawToast(ctx, state) {
+  if (!state.toast || state.time > state.toastUntil) return;
+  ctx.font = '700 19px system-ui, sans-serif';
+  const tw = ctx.measureText(state.toast).width;
+  const w = tw + 44, x = 26, y = VIEW.h - 140;
+  ctx.fillStyle = PANEL;
+  roundRect(ctx, x, y, w, 44, 22); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,217,122,0.5)';
+  ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, 44, 22); ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'left';
+  ctx.fillText(state.toast, x + 22, y + 29);
+}

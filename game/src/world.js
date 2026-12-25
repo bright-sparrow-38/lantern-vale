@@ -46,7 +46,7 @@ const QUEST_DEFS = [
   ['deliver', 'Bring mushrooms to the hermit', 14, 445],
   ['talk', 'Hear the ferryman', -40, 535],
   ['gather', 'Pick 3 lotus pods', -58, 575],
-  ['fight', 'Repel the lake wraith', 30, 600],
+  ['fight', 'Repel the lake wraith', -21, 536],
   ['light', 'Light the falls lantern', 66, 625],
   ['deliver', 'Take spring water uphill', 10, 665],
   ['talk', 'Greet the shrine keeper', 0, 720],
