@@ -553,34 +553,28 @@ function drawCreaturePortrait(ctx, c, cx, cy, color) {
       break;
     }
     case 'Lake Wraith': {
-      body(44, 34, 8); head(38, -20, 23);
-      ctx.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const wx = cx - 40 + i * 20;
-        ctx.moveTo(wx, cy + 34);
-        ctx.lineTo(wx + 10, cy + 52);
-        ctx.lineTo(wx + 20, cy + 34);
+      ctx.fillStyle = '#2a2a42';
+      legs(34, 17);
+      ctx.fillStyle = '#33334f';
+      ctx.beginPath(); ctx.ellipse(cx, cy + 10, 52, 34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#9eb7c5'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#45456a';
+      for (let index = 0; index < 7; index++) {
+        const angle = Math.PI * (0.08 + index * 0.14);
+        const spikeX = cx - Math.cos(angle) * 44;
+        const spikeY = cy + 10 - Math.sin(angle) * 31;
+        ctx.beginPath();
+        ctx.moveTo(spikeX - 7, spikeY + 8);
+        ctx.lineTo(spikeX, spikeY - 24);
+        ctx.lineTo(spikeX + 7, spikeY + 8);
+        ctx.closePath(); ctx.fill();
       }
-      ctx.fill();
-      // Hooded head, trailing sleeve arms, no legs at all: a reflection
-      // that refused to go home.
-      ctx.beginPath();
-      ctx.moveTo(cx + 14, cy - 38);
-      ctx.quadraticCurveTo(cx + 40, cy - 56, cx + 62, cy - 34);
-      ctx.quadraticCurveTo(cx + 44, cy - 30, cx + 38, cy - 44);
-      ctx.quadraticCurveTo(cx + 28, cy - 30, cx + 14, cy - 38);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = color; ctx.lineWidth = 10; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx + 30, cy + 12);
-      ctx.quadraticCurveTo(cx + 58, cy + 24, cx + 72, cy + 44);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx - 26, cy + 12);
-      ctx.quadraticCurveTo(cx - 52, cy + 26, cx - 60, cy + 46);
-      ctx.stroke();
-      ctx.fillStyle = '#ffd65a';
-      ctx.beginPath(); ctx.arc(cx + 44, cy - 24, 4.5, 0, Math.PI * 2); ctx.fill();
+      for (const offset of [-14, 14]) {
+        ctx.fillStyle = 'rgba(255,166,70,0.35)';
+        ctx.beginPath(); ctx.arc(cx + offset, cy - 3, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffe9b0';
+        ctx.beginPath(); ctx.arc(cx + offset, cy - 3, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
       break;
     }
     case 'Frost Wolf': {

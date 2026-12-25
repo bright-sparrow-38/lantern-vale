@@ -238,22 +238,21 @@ export function star(ctx, x, y, rOuter, rInner) {
   ctx.closePath();
 }
 
-// The decision moment, three readable choices at the bottom right.
 export function drawDecisionBadges(ctx, state) {
-  // Only actions that can actually be taken right now are shown
-  // (GPT optimisation round): a greyed-out Talk is noise at thumbnail
-  // size; the live choices burn amber and own the corner.
+  const lightShrine = !state.nearTalk && state.nearShrineLight && state.oil >= 1;
+  const shrineAhead = !state.nearShrineLight && state.nearFight && state.quest.id === 14 &&
+    !state.litLanterns.includes(20) && state.oil >= 1;
   const badges = [
-    ['E', state.nearLight ? 'Light' : 'Talk', state.nearTalk || state.nearLight],
-    ['F', 'Gather', state.nearGather],
-    ['⚔', 'Fight', state.nearFight],
-  ].filter((b) => b[2]);
-  const bw = 148, bh = 54, gap = 12;
-  let x = VIEW.w - 26 - bw * badges.length - gap * Math.max(0, badges.length - 1);
+    ['E', lightShrine ? 'Light shrine · 1 oil' : state.nearTalk ? 'Talk' : 'Light',
+      state.nearTalk || state.nearLight, lightShrine ? 248 : 148],
+    ['F', 'Gather', state.nearGather, 148, !shrineAhead],
+    ['⚔', 'Fight', state.nearFight, 148],
+  ].filter((badge) => badge[2]);
+  if (shrineAhead) badges.unshift(['E', 'Light shrine · 1 oil', true, 244]);
+  const bh = 54, gap = 12;
+  let x = VIEW.w - 26 - badges.reduce((width, badge) => width + badge[3], 0) - gap * Math.max(0, badges.length - 1);
   const y = VIEW.h - 74;
-  for (const [key, label, active] of badges) {
-    // Available actions burn amber; unavailable ones sit dim and quiet so
-    // the eye lands on what can actually be done right now (R3 review).
+  for (const [key, label, , bw, active = true] of badges) {
     if (active) {
       // A soft halo lifts the live action off the grass.
       ctx.save();
@@ -263,7 +262,7 @@ export function drawDecisionBadges(ctx, state) {
       roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
       ctx.restore();
     } else {
-      ctx.fillStyle = 'rgba(18,36,30,0.42)';
+      ctx.fillStyle = 'rgba(18,36,30,0.82)';
       roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
     }
     ctx.strokeStyle = active ? '#a86a00' : 'rgba(255,217,122,0.28)';
@@ -272,10 +271,10 @@ export function drawDecisionBadges(ctx, state) {
     ctx.fillStyle = active ? '#5c3a00' : 'rgba(255,217,122,0.55)';
     ctx.font = '800 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(key, x + 34, y + 37);
-    ctx.fillStyle = active ? '#3d2700' : 'rgba(255,247,224,0.55)';
+    if (key) ctx.fillText(key, x + 34, y + 37);
+    ctx.fillStyle = active ? '#3d2700' : '#fff7e0';
     ctx.font = '700 23px system-ui, sans-serif';
-    ctx.fillText(label, x + bw / 2 + 18, y + 37);
+    ctx.fillText(label, x + bw / 2 + (key ? 18 : 0), y + 37, bw - (key ? 64 : 24));
     x += bw + gap;
   }
 }

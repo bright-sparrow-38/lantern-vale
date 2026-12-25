@@ -93,6 +93,7 @@ function makeState() {
     creatures,
     nearTalk: false,
     nearLight: false,
+    nearShrineLight: false,
     nearGather: false,
     nearFight: false,
     strike: null,
@@ -404,7 +405,12 @@ function update(dt) {
     const beast = state.beasts.find((b) => b.questId === q.id);
     if (beast && beast.hp <= 0) completeQuest();
   }
-  state.nearLight = nearUnlitShrine() || (state.quest.kind === 'light' && distTo(state.quest.x, state.quest.z) <= 26);
+  const nearQuestLight = state.quest.kind === 'light' && distTo(state.quest.x, state.quest.z) <= 26;
+  const nearEarlyShrine = nearUnlitShrine();
+  state.nearLight = nearQuestLight || nearEarlyShrine;
+  state.nearShrineLight = nearQuestLight
+    ? state.quest.id === shrineLight.id && !state.litLanterns.includes(shrineLight.id)
+    : nearEarlyShrine;
   state.nearTalk = distTo(q.x, q.z) < 26 && (q.kind === 'talk' || q.kind === 'deliver');
   state.nearGather = state.nodes.some((n) => !n.taken && distTo(n.x, n.z) < 24);
   state.nearFight = state.beasts.some((b) => b.hp > 0 && distTo(b.x, b.z) < 34);
