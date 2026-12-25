@@ -291,14 +291,38 @@ export function drawLanternGlow(ctx, x, y, r) {
   ctx.fillRect(x - r * 0.3, y + r * 0.98, r * 0.6, r * 0.2);
 }
 
-function drawLanternPost(ctx, p, s) {
+// An unlit lantern: grey paper, no glow. Lit and unlit must never read
+// as the same state (R3 review, third round).
+export function drawLanternDim(ctx, x, y, r) {
+  ctx.fillStyle = '#cfd4d2';
+  ctx.beginPath(); ctx.ellipse(x, y, r * 0.72, r, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a9290';
+  ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.beginPath(); ctx.ellipse(x, y, r * 0.72, r, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#8a9290';
+  ctx.fillRect(x - r * 0.3, y - r * 1.18, r * 0.6, r * 0.2);
+  ctx.fillRect(x - r * 0.3, y + r * 0.98, r * 0.6, r * 0.2);
+}
+
+function drawLanternPost(ctx, p, s, tone, lit) {
   const h = 9.5 * p.scale * s;
   shadowEllipse(ctx, p, h * 0.16);
   ctx.strokeStyle = '#5d4230';
   ctx.lineWidth = Math.max(1, h * 0.045);
   ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(p.x, p.y - h); ctx.lineTo(p.x + h * 0.2, p.y - h); ctx.stroke();
-  drawLanternGlow(ctx, p.x + h * 0.2, p.y - h + h * 0.13, h * 0.085);
+  // The trail behind the rider burns; the road ahead waits dark. Lighting
+  // a lantern changes the world you can see, not just a counter.
+  if (lit) {
+    const ring = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, h * 0.85);
+    ring.addColorStop(0, 'rgba(255,214,110,0.5)');
+    ring.addColorStop(1, 'rgba(255,214,110,0)');
+    ctx.fillStyle = ring;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, h * 0.85, h * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+    drawLanternGlow(ctx, p.x + h * 0.2, p.y - h + h * 0.13, h * 0.085);
+  } else {
+    drawLanternDim(ctx, p.x + h * 0.2, p.y - h + h * 0.13, h * 0.085);
+  }
 }
 
 function drawRock(ctx, p, s) {
@@ -349,13 +373,17 @@ const SCATTER_DRAW = {
   lanternPost: drawLanternPost, rock: drawRock, flower: drawFlowerPatch, reed: drawReeds,
 };
 
-export function drawScatter(ctx, cam, scatter) {
+export function drawScatter(ctx, cam, scatter, state) {
   for (const item of scatter) {
     const dz = item.z - cam.z;
     if (dz < 3 || dz > 430) continue;
     const p = project(cam, item.x, item.z);
     if (!p || p.x < -220 || p.x > VIEW.w + 220) continue;
-    SCATTER_DRAW[item.kind](ctx, p, item.s, item.tone);
+    if (item.kind === 'lanternPost') {
+      drawLanternPost(ctx, p, item.s, item.tone, state && item.z <= state.player.z + 6);
+    } else {
+      SCATTER_DRAW[item.kind](ctx, p, item.s, item.tone);
+    }
   }
 }
 
@@ -364,6 +392,28 @@ export function drawLandmark(ctx, cam, lm, state) {
   if (!p || p.dz > 460) return;
   const u = p.scale; // pixels per world unit here
   shadowEllipse(ctx, p, 16 * u);
+  // A lit landmark lantern throws a visible ring of safe light on the
+  // ground; unlit ones throw nothing. The core loop, readable at a glance:
+  // light the lantern, the dark pulls back (R3 review, third round).
+  const lit = LANDMARKS.indexOf(lm) < state.lanternsLit;
+  if (lit) {
+    const rr = Math.min(190, 30 * u);
+    const ring = ctx.createRadialGradient(p.x, p.y, rr * 0.1, p.x, p.y, rr);
+    ring.addColorStop(0, 'rgba(255,220,130,0.55)');
+    ring.addColorStop(0.75, 'rgba(255,205,100,0.28)');
+    ring.addColorStop(1, 'rgba(255,205,100,0)');
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, 0.3);
+    ctx.fillStyle = ring;
+    ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,226,150,0.8)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(0, 0, rr * 0.92, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    ctx.setLineDash([]);
+  }
   if (lm.kind === 'gate' || lm.kind === 'arch') {
     const w = 30 * u, h = 24 * u;
     const post = lm.kind === 'gate' ? '#a33b2a' : '#3f9e57';
@@ -453,11 +503,11 @@ export function drawLandmark(ctx, cam, lm, state) {
   }
   // Name plate with distance: the landmark pulls you forward by name.
   if (p.dz < 240) {
-    const label = `${lm.label} · ${Math.round(p.dz)}m`;
+    const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
     const ly = p.y - 34 * u - 30;
-    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 392 - tw / 2, p.x));
+    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 478 - tw / 2, p.x));
     ctx.fillStyle = 'rgba(20,34,28,0.62)';
     roundRect(ctx, lx - tw / 2 - 10, ly - 20, tw + 20, 28, 14);
     ctx.fill();
@@ -533,6 +583,18 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   const w = 11 * p.scale;
   const h = w * 0.78;
   const breathe = Math.sin(state.time * 2.2) * h * 0.03;
+  // Recoiling from lantern light: smoke sheds off its back and it leans
+  // away from the ring it cannot enter (R3 review, third round).
+  if (beast.recoiling) {
+    for (let i = 0; i < 5; i++) {
+      const sx = p.x - w * 0.3 + i * w * 0.16;
+      const sy = p.y - h * (0.85 + (i % 3) * 0.22) - Math.sin(state.time * 3 + i * 1.7) * h * 0.05;
+      ctx.fillStyle = 'rgba(58,58,88,0.55)';
+      ctx.beginPath(); ctx.arc(sx, sy, w * (0.13 + (i % 2) * 0.06), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(24,24,44,0.4)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  }
   shadowEllipse(ctx, p, w * 0.52);
   ctx.fillStyle = '#33334f';
   ctx.beginPath();
@@ -568,29 +630,102 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   }
 }
 
-// A friendly creature wandering its region.
+// A friendly creature wandering its region. Two behaviours read in the
+// world, not just the codex (R3 review): the carp leaps the lake surface
+// in an arc, the crane stands one-legged in the shallows.
 export function drawCreature(ctx, cam, c, state) {
   const p = project(cam, c.x, c.z);
   if (!p || p.dz > 280) return;
   const w = 6.5 * p.scale;
+  if (c.name === 'Mirror Carp') {
+    const leap = Math.abs(Math.sin(state.time * 1.4 + c.phase));
+    const cy = p.y - w * (0.15 + leap * 0.85);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = Math.max(1.5, w * 0.03);
+    for (const rr of [0.5, 0.85]) {
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, w * rr, w * rr * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.save();
+    ctx.translate(p.x, cy);
+    ctx.rotate(-0.7 + leap * 1.1);
+    ctx.fillStyle = c.color;
+    ctx.beginPath(); ctx.ellipse(0, 0, w * 0.5, w * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.44, 0); ctx.lineTo(-w * 0.78, -w * 0.26); ctx.lineTo(-w * 0.7, 0);
+    ctx.lineTo(-w * 0.78, w * 0.26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2e2e2e';
+    ctx.beginPath(); ctx.arc(w * 0.32, -w * 0.06, Math.max(1.2, w * 0.045), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
   shadowEllipse(ctx, p, w * 0.42);
   ctx.fillStyle = c.color;
+  if (c.name === 'Lotus Crane') {
+    ctx.beginPath(); ctx.ellipse(p.x, p.y - w * 0.62, w * 0.48, w * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,130,140,0.7)';
+    ctx.lineWidth = Math.max(1.5, w * 0.04);
+    ctx.beginPath(); ctx.arc(p.x - w * 0.08, p.y - w * 0.62, w * 0.3, -0.4, 1.5); ctx.stroke();
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = Math.max(2, w * 0.13);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x + w * 0.36, p.y - w * 0.72);
+    ctx.quadraticCurveTo(p.x + w * 0.62, p.y - w * 1.05, p.x + w * 0.56, p.y - w * 1.3);
+    ctx.stroke();
+    ctx.fillStyle = c.color;
+    ctx.beginPath(); ctx.arc(p.x + w * 0.58, p.y - w * 1.34, w * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8862a';
+    ctx.beginPath();
+    ctx.moveTo(p.x + w * 0.7, p.y - w * 1.37); ctx.lineTo(p.x + w * 1.05, p.y - w * 1.28);
+    ctx.lineTo(p.x + w * 0.7, p.y - w * 1.24); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d94f3d';
+    ctx.beginPath(); ctx.arc(p.x + w * 0.55, p.y - w * 1.48, w * 0.07, 0, Math.PI * 2); ctx.fill();
+    // One leg down, the other tucked: the codex note, alive in the world.
+    ctx.strokeStyle = '#8a7a5a';
+    ctx.lineWidth = Math.max(1.5, w * 0.045);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y - w * 0.38); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x + w * 0.14, p.y - w * 0.38); ctx.lineTo(p.x + w * 0.3, p.y - w * 0.2); ctx.stroke();
+    return;
+  }
+  const flutter = c.name === 'Tea Sparrow' ? Math.abs(Math.sin(state.time * 6 + c.phase)) * w * 0.5 : 0;
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y - w * 0.34, w * 0.46, w * 0.32, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y - w * 0.34 - flutter, w * 0.46, w * 0.32, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.beginPath(); ctx.arc(p.x + w * 0.42, p.y - w * 0.58, w * 0.24, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x + w * 0.42, p.y - w * 0.58 - flutter, w * 0.24, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#2e2e2e';
-  ctx.beginPath(); ctx.arc(p.x + w * 0.5, p.y - w * 0.62, Math.max(1.2, w * 0.04), 0, Math.PI * 2); ctx.fill();
-  for (const dx of [-0.3, 0.28]) ctx.fillRect(p.x + dx * w - w * 0.04, p.y - w * 0.26, w * 0.08, w * 0.26);
+  ctx.beginPath(); ctx.arc(p.x + w * 0.5, p.y - w * 0.62 - flutter, Math.max(1.2, w * 0.04), 0, Math.PI * 2); ctx.fill();
+  if (!flutter) {
+    ctx.fillStyle = c.color;
+    for (const dx of [-0.3, 0.28]) ctx.fillRect(p.x + dx * w - w * 0.04, p.y - w * 0.26, w * 0.08, w * 0.26);
+  }
 }
 
 // The hero from behind, riding the glow deer: the foreground subject, set
-// left of centre at pulled-back scale (R3 review) so the road, the quest
-// pillar and the horizon stay visible past the rider's shoulder.
+// left of centre and shrunk another ~12% (R3 review, third round) so the
+// road, the quest pillar and the horizon stay visible past the shoulder
+// and the mount never covers the target.
 export function drawHero(ctx, state) {
+  // The lantern aura: a warm ring of safe light on the road around the
+  // rider. Shadow beasts stop at its edge — the loop made visible.
+  const auraX = 536, auraY = VIEW.h - 108;
   ctx.save();
-  ctx.translate(548, VIEW.h);
-  ctx.scale(0.73, 0.73);
+  ctx.translate(auraX, auraY);
+  ctx.scale(1, 0.3);
+  const aura = ctx.createRadialGradient(0, 0, 40, 0, 0, 345);
+  aura.addColorStop(0, 'rgba(255,224,145,0.66)');
+  aura.addColorStop(0.72, 'rgba(255,205,100,0.38)');
+  aura.addColorStop(1, 'rgba(255,205,100,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(0, 0, 345, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,236,175,0.95)';
+  ctx.lineWidth = 6;
+  ctx.setLineDash([16, 10]);
+  ctx.beginPath(); ctx.arc(0, 0, 318, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.setLineDash([]);
+  ctx.save();
+  ctx.translate(536, VIEW.h);
+  ctx.scale(0.64, 0.64);
   ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
   const baseY = VIEW.h + 26;

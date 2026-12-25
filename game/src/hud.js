@@ -1,6 +1,6 @@
 // Heads-up display: quest panel, compass, minimap, decision badges and the
 // content strip. Everything sits outside the hero's space, big and readable.
-import { VIEW, roundRect, drawLanternGlow } from './render.js';
+import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
 import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
 
 const INK = '#fff7e0';
@@ -25,7 +25,7 @@ export function drawQuestPanel(ctx, state) {
   const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
   ctx.fillStyle = '#bfe3c8';
   ctx.font = '600 19px system-ui, sans-serif';
-  ctx.fillText(`Follow the light pillar · ${dist}m north`, x + 74, y + 104);
+  ctx.fillText(`Follow the light pillar · Distance ${dist}m`, x + 74, y + 104);
   // The loop in one line: quests light lanterns, lanterns open the road.
   ctx.fillStyle = '#ffd97a';
   ctx.font = '700 17px system-ui, sans-serif';
@@ -99,8 +99,12 @@ export function drawMinimap(ctx, state) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
-  // Landmarks as lit lanterns, quest star on top.
-  for (const lm of LANDMARKS) drawLanternGlow(ctx, mapX(lm.x), mapY(lm.z), 6);
+  // Landmark lanterns: the ones already lit burn, the rest wait grey —
+  // the map shows the same world state as the road (R3 review).
+  LANDMARKS.forEach((lm, i) => {
+    if (i < state.lanternsLit) drawLanternGlow(ctx, mapX(lm.x), mapY(lm.z), 6);
+    else drawLanternDim(ctx, mapX(lm.x), mapY(lm.z), 6);
+  });
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
@@ -149,16 +153,18 @@ export function drawDecisionBadges(ctx, state) {
   let x = VIEW.w - 26 - bw * 3 - gap * 2;
   const y = VIEW.h - 128;
   for (const [key, label, active] of badges) {
-    ctx.fillStyle = active ? 'rgba(255,196,84,0.95)' : PANEL;
+    // Available actions burn amber; unavailable ones sit dim and quiet so
+    // the eye lands on what can actually be done right now (R3 review).
+    ctx.fillStyle = active ? 'rgba(255,196,84,0.95)' : 'rgba(18,36,30,0.42)';
     roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
-    ctx.strokeStyle = active ? '#a86a00' : 'rgba(255,217,122,0.5)';
+    ctx.strokeStyle = active ? '#a86a00' : 'rgba(255,217,122,0.28)';
     ctx.lineWidth = 2;
     roundRect(ctx, x, y, bw, bh, 14); ctx.stroke();
-    ctx.fillStyle = active ? '#5c3a00' : '#ffd97a';
+    ctx.fillStyle = active ? '#5c3a00' : 'rgba(255,217,122,0.55)';
     ctx.font = '800 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(key, x + 34, y + 37);
-    ctx.fillStyle = active ? '#3d2700' : INK;
+    ctx.fillStyle = active ? '#3d2700' : 'rgba(255,247,224,0.55)';
     ctx.font = '700 23px system-ui, sans-serif';
     ctx.fillText(label, x + bw / 2 + 18, y + 37);
     x += bw + gap;
@@ -179,32 +185,35 @@ export function drawStatusBar(ctx, state) {
   ctx.fillText(`Oil ${state.oil} · Herbs ${state.herbs}`, x + 220, y + 37);
 }
 
-// Content strip along the bottom edge, plus the one-line promise.
+// Content strip along the bottom edge, plus the one-line promise. Text
+// keeps a clear safe margin from the frame edge at any window size
+// (R3 review, third round).
 export function drawContentStrip(ctx, state) {
-  const h = 52;
+  const h = 60;
   const grad = ctx.createLinearGradient(0, VIEW.h - h, 0, VIEW.h);
   grad.addColorStop(0, 'rgba(14,32,26,0.55)');
-  grad.addColorStop(1, 'rgba(14,32,26,0.88)');
+  grad.addColorStop(1, 'rgba(14,32,26,0.9)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, VIEW.h - h, VIEW.w, h);
+  const baseline = VIEW.h - 21;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd97a';
-  ctx.font = '800 25px system-ui, sans-serif';
-  ctx.fillText('4 REGIONS · 30 QUESTS · 12 CREATURES + DAILY', VIEW.w / 2, VIEW.h - 17);
+  ctx.font = '800 24px system-ui, sans-serif';
+  ctx.fillText('4 REGIONS · 30 QUESTS · 12 CREATURES + DAILY', VIEW.w / 2, baseline);
   ctx.fillStyle = 'rgba(255,247,224,0.92)';
   ctx.font = 'italic 600 19px Georgia, serif';
   ctx.textAlign = 'left';
-  ctx.fillText('Light every lantern in the vale.', 26, VIEW.h - 17);
+  ctx.fillText('Light every lantern in the vale.', 26, baseline);
   ctx.textAlign = 'right';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText(state.dailyLabel, VIEW.w - 26, VIEW.h - 17);
+  ctx.fillText(state.dailyLabel, VIEW.w - 26, baseline);
 }
 
 export function drawToast(ctx, state) {
   if (!state.toast || state.time > state.toastUntil) return;
   ctx.font = '700 24px system-ui, sans-serif';
   const tw = ctx.measureText(state.toast).width;
-  const x = VIEW.w / 2 - tw / 2 - 22, y = 150;
+  const x = VIEW.w / 2 - tw / 2 - 22, y = 204;
   ctx.fillStyle = 'rgba(18,36,30,0.85)';
   roundRect(ctx, x, y, tw + 44, 48, 24); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.7)';

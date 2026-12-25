@@ -75,6 +75,59 @@ function makeState() {
 const state = makeState();
 const keys = new Set();
 
+// One save, kept in the browser: progress survives leaving and returning,
+// and every screen reads the same state (R3 review full-flow check).
+const SAVE_KEY = 'lantern-vale-save-v1';
+const shotMode = new URLSearchParams(location.search).has('shot');
+
+function saveGame() {
+  if (shotMode) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      player: state.player,
+      questIndex: state.questIndex,
+      questsDone: state.questsDone,
+      lanternsLit: state.lanternsLit,
+      creaturesMet: state.creaturesMet,
+      beastsRepelled: state.beastsRepelled,
+      herbs: state.herbs,
+      oil: state.oil,
+      hearts: state.hearts,
+      days: state.days,
+      nodesTaken: state.nodes.map((n) => n.taken),
+      beasts: state.beasts.map((b) => ({ x: b.x, z: b.z, hp: b.hp })),
+    }));
+  } catch { /* storage unavailable: the ride still goes on */ }
+}
+
+function loadGame() {
+  if (shotMode) return;
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    state.player = s.player;
+    state.camX = s.player.x * 0.82;
+    state.questIndex = Math.min(s.questIndex, QUESTS.length);
+    state.quest = QUESTS[Math.min(state.questIndex, QUESTS.length - 1)];
+    state.questsDone = s.questsDone;
+    state.lanternsLit = s.lanternsLit;
+    state.creaturesMet = s.creaturesMet;
+    state.beastsRepelled = s.beastsRepelled;
+    state.herbs = s.herbs;
+    state.oil = s.oil;
+    state.hearts = s.hearts;
+    state.days = s.days;
+    s.nodesTaken.forEach((taken, i) => { if (state.nodes[i]) state.nodes[i].taken = taken; });
+    s.beasts.forEach((b, i) => { if (state.beasts[i]) Object.assign(state.beasts[i], b); });
+    if (state.questIndex >= QUESTS.length) state.screen = 'clear';
+  } catch { /* a broken save never blocks a fresh ride */ }
+}
+
+loadGame();
+// Test hook: lets a headless harness drive the real game and read state.
+window.__vale = state;
+
 function toast(text) {
   state.toast = text;
   state.toastUntil = state.time + 3.2;
@@ -97,6 +150,7 @@ function completeQuest() {
   } else {
     state.quest = QUESTS[state.questIndex];
   }
+  saveGame();
 }
 
 function distTo(x, z) {
@@ -118,6 +172,7 @@ function gather() {
   if (!node) return;
   node.taken = true;
   state.herbs++;
+  saveGame();
   toast(`Gathered ${node.name} · herbs ${state.herbs}`);
   if (state.quest.kind === 'gather') {
     state.gatherCount++;
@@ -132,6 +187,7 @@ function fight() {
   beast.hp--;
   beast.z += 9;
   beast.x += beast.x > state.player.x ? 6 : -6;
+  saveGame();
   if (beast.hp <= 0) {
     state.beastsRepelled++;
     toast('Shadow beast repelled — the road breathes again');
@@ -157,7 +213,12 @@ window.addEventListener('keydown', (e) => {
   if (k === 'm') state.screen = state.screen === 'map' ? 'play' : 'map';
   if (k === 'c') state.screen = state.screen === 'codex' ? 'play' : 'codex';
   if (state.screen !== 'play') {
-    if (k === 'enter' && state.screen === 'clear') Object.assign(state, makeState());
+    if (k === 'enter' && state.screen === 'clear') {
+      // A new journey inherits nothing from the finished one.
+      Object.assign(state, makeState());
+      window.__vale = state;
+      saveGame();
+    }
     return;
   }
   if (k === 'e') interact();
@@ -185,19 +246,28 @@ function update(dt) {
   state.camX += (state.player.x * 0.82 - state.camX) * (1 - Math.exp(-dt * 4));
   state.player.x = Math.max(-WORLD.width / 2 + 8, Math.min(WORLD.width / 2 - 8, state.player.x + mx * speed * dt));
   state.player.z = Math.max(6, Math.min(WORLD.length - 8, state.player.z + mz * speed * dt));
-  // Beasts drift toward the rider when close, and bite on a cooldown.
-  state.hurtCooldown = Math.max(0, state.hurtCooldown - dt);
+  // Shadow beasts hunt the rider but cannot enter the lantern aura:
+  // inside its radius the light itself pushes them back, smoking. That
+  // is what lighting lanterns is for (R3 review, third round).
+  const AURA = 26;
   for (const beast of state.beasts) {
-    if (beast.hp <= 0) continue;
-    const d = distTo(beast.x, beast.z);
-    if (d < 70 && d > 15) {
-      beast.x += (state.player.x - beast.x) / d * 7 * dt;
-      beast.z += (state.player.z - beast.z) / d * 7 * dt;
-    }
-    if (d <= 16 && state.hurtCooldown === 0) {
-      state.hearts = Math.max(1, state.hearts - 1);
-      state.hurtCooldown = 2.4;
-      toast('The shadow bites — lantern light keeps you standing');
+    if (beast.hp <= 0) { beast.recoiling = false; continue; }
+    const d = Math.max(0.001, distTo(beast.x, beast.z));
+    if (d < AURA) {
+      beast.recoiling = true;
+      // Dead-centre overlap has no push direction; shove it north out of
+      // the light instead of leaving it stuck inside the aura.
+      if (d < 0.5) beast.z += 16 * dt;
+      else {
+        beast.x += (beast.x - state.player.x) / d * 16 * dt;
+        beast.z += (beast.z - state.player.z) / d * 16 * dt;
+      }
+    } else {
+      beast.recoiling = false;
+      if (d < 70) {
+        beast.x += (state.player.x - beast.x) / d * 7 * dt;
+        beast.z += (state.player.z - beast.z) / d * 7 * dt;
+      }
     }
   }
   // Creatures wander; meeting one fills the codex.
@@ -205,6 +275,7 @@ function update(dt) {
     c.x += Math.sin(state.time * 0.4 + c.phase) * 3.2 * dt;
     if (distTo(c.x, c.z) < 30 && i + 1 > state.creaturesMet) {
       state.creaturesMet = i + 1;
+      saveGame();
       toast(`Met the ${c.name} — codex ${state.creaturesMet} / 12`);
     }
   });
@@ -212,6 +283,9 @@ function update(dt) {
   state.nearTalk = distTo(q.x, q.z) < 26 && (q.kind === 'talk' || q.kind === 'deliver' || q.kind === 'light');
   state.nearGather = state.nodes.some((n) => !n.taken && distTo(n.x, n.z) < 24);
   state.nearFight = state.beasts.some((b) => b.hp > 0 && distTo(b.x, b.z) < 34);
+  // Keep the save warm so leaving mid-road resumes mid-road.
+  state.saveTimer = (state.saveTimer || 0) + dt;
+  if (state.saveTimer > 2) { state.saveTimer = 0; saveGame(); }
 }
 
 function drawWorld() {
@@ -231,7 +305,7 @@ function drawWorld() {
   for (const item of state.scatter) {
     while (di < drawables.length && drawables[di].z >= item.z) drawables[di++].draw();
     const dz = item.z - cam.z;
-    if (dz >= 24 && dz <= 430) drawScatter(ctx, cam, [item]);
+    if (dz >= 24 && dz <= 430) drawScatter(ctx, cam, [item], state);
   }
   while (di < drawables.length) drawables[di++].draw();
   drawQuestMarker(ctx, cam, state.quest, state);
@@ -272,12 +346,22 @@ function applyShot(name) {
     state.oil = 3;
     state.moving = true;
     const beast = state.beasts.find((b) => b.questId === 14);
-    if (beast) { beast.x = -13; beast.z = 538; beast.hp = 2; }
+    // The wraith recoils at the edge of the lantern aura, smoking: the
+    // cover shows the loop — light lit, shadow driven back (R3 review).
+    if (beast) { beast.x = -18; beast.z = 522; beast.hp = 2; beast.recoiling = true; }
     state.nodes[0] = { name: 'Lotus Pod', x: -20, z: 518, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
-    state.nearTalk = true;
+    // Creature behaviour in the world: carp mid-leap, crane one-legged.
+    const carp = state.creatures.find((c) => c.name === 'Mirror Carp');
+    if (carp) { carp.x = -70; carp.z = 575; carp.phase = 0.3; }
+    const crane = state.creatures.find((c) => c.name === 'Lotus Crane');
+    if (crane) { crane.x = -60; crane.z = 600; }
+    // Only the actions that can actually be taken burn amber.
+    state.nearTalk = false;
     state.nearGather = true;
     state.nearFight = true;
+    state.toast = 'Your lantern light drives the shadow back';
+    state.toastUntil = 999;
   } else if (name === 'map') {
     state.screen = 'map';
     state.player = { x: 2, z: 492 };
