@@ -785,7 +785,10 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   // One secondary name plate at most in a frame (GPT optimisation
   // round): only a landmark you are nearly at earns its plate; farther
   // ones pull by silhouette and light pillar, not floating text.
-  if (showLabel && p.dz < 175) {
+  // Far landmarks pull by silhouette, not by a long floating plate
+  // (GPT optimisation round 2): the falls label hung over bare
+  // mountainside and out-shouted the near quest target.
+  if (showLabel && p.dz < 120) {
     const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
@@ -941,20 +944,9 @@ export function drawShadowBeast(ctx, cam, beast, state) {
     }
     ctx.fillStyle = 'rgba(24,24,44,0.4)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-    // Amber chevrons point the way the light is driving it: away.
-    const away = beast.x >= state.player.x ? 1 : -1;
-    ctx.strokeStyle = 'rgba(255,196,84,0.95)';
-    ctx.lineWidth = Math.max(2.5, w * 0.045);
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 2; i++) {
-      const cxp = p.x + away * w * (0.62 + i * 0.24);
-      const cyp = p.y - h * 0.55;
-      ctx.beginPath();
-      ctx.moveTo(cxp - away * w * 0.11, cyp - h * 0.16);
-      ctx.lineTo(cxp + away * w * 0.05, cyp);
-      ctx.lineTo(cxp - away * w * 0.11, cyp + h * 0.16);
-      ctx.stroke();
-    }
+    // No amber chevrons (GPT optimisation round 2): the quest diamond
+    // already marks the target; a second set of arrows pointing at it
+    // only made the cover argue with itself.
   }
   shadowEllipse(ctx, p, w * 0.52);
   ctx.fillStyle = '#33334f';

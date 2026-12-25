@@ -1,7 +1,7 @@
 // Full-screen proof screens: the vale map that matches the world, the
 // creature codex, and the settlement ledger when the summit lantern burns.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
-import { star } from './hud.js';
+import { diamond } from './hud.js';
 import { WORLD, REGIONS, LANDMARKS, CREATURES, QUESTS, LANTERN_TOTAL } from './world.js';
 
 function parchment(ctx) {
@@ -150,6 +150,18 @@ export function drawMapScreen(ctx, state) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  // The fork-to-pier spur lifted out of the ground tint (GPT
+  // optimisation round 2): solid warm ink over a pale casing, drawn
+  // before the quest diamond and YOU ring so neither breaks it — the
+  // map reads as the same junction the cover stands at, by shape.
+  for (const [style, width] of [['rgba(255,251,238,0.95)', 13], ['#d98a3a', 6]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(500));
+    ctx.quadraticCurveTo(mapX(-20), mapY(524), mapX(-38), mapY(542));
+    ctx.stroke();
+  }
   // Landmarks by name only (GPT judge round): the repeated "m north"
   // small print made the sheet a timetable; position on the terrain is
   // the information. Lit lanterns burn, unlit wait grey. The pier and
@@ -206,14 +218,19 @@ export function drawMapScreen(ctx, state) {
     ctx.fillStyle = '#4a3208';
     ctx.fillText(lm.label, tx, ty);
   });
-  // Quest star and player arrow.
+  // Quest diamond and player arrow: the same gold diamond the cover
+  // marker and minimap use (GPT optimisation round 2).
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
-  ctx.lineWidth = 2;
-  star(ctx, qx, qy, 24, 11);
+  ctx.lineWidth = 2.5;
+  diamond(ctx, qx, qy, 22);
   ctx.fill(); ctx.stroke();
-  // The star carries its quest's name (GPT optimisation round): no
+  ctx.fillStyle = '#7a4d00';
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('!', qx, qy + 8);
+  // The diamond carries its quest's name (GPT optimisation round): no
   // guessing whether it marks a place or the creature you are after.
   ctx.font = '800 19px system-ui, sans-serif';
   ctx.textAlign = 'right';
@@ -275,7 +292,7 @@ export function drawMapScreen(ctx, state) {
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 1.5;
-  star(ctx, lx + 12, legendY - 6, 12, 5.5);
+  diamond(ctx, lx + 12, legendY - 6, 11);
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#4a3208';
   ctx.fillText('Quest', lx + 30, legendY); lx += 112;

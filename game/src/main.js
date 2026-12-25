@@ -485,7 +485,10 @@ function applyShot(name) {
     // spur peels left to the lake wraith, the main road runs right to
     // the falls and shrine — two ways on, readable with text covered.
     state.player = { x: -4, z: 496 };
-    state.camX = -4 * 0.82;
+    // Camera nudged right, gaze back left (GPT optimisation round 2):
+    // the eye can travel spur road -> pier -> wraith on the water in
+    // one sweep, while the main road still runs to the shrine tower.
+    state.camX = -4 * 0.82 + 3;
     midJourney();
     state.herbs = 4;
     state.oil = 3;
@@ -493,14 +496,14 @@ function applyShot(name) {
     const beast = state.beasts.find((b) => b.questId === 14);
     // The wraith recoils at the edge of the lantern aura, smoking, at
     // its real quest target: light touching shadow, no caption needed.
-    if (beast) { beast.x = -21; beast.z = 536; beast.hp = 2; beast.recoiling = true; }
-    state.nodes[0] = { name: 'Lotus Pod', x: -16, z: 528, taken: false };
+    if (beast) { beast.x = -32; beast.z = 552; beast.hp = 2; beast.recoiling = true; }
+    state.nodes[0] = { name: 'Lotus Pod', x: 24, z: 545, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
     // Creature behaviour in the world: carp mid-leap, crane one-legged.
     const carp = state.creatures.find((c) => c.name === 'Mirror Carp');
     if (carp) { carp.x = -70; carp.z = 575; carp.phase = 0.3; }
     const crane = state.creatures.find((c) => c.name === 'Lotus Crane');
-    if (crane) { crane.x = -60; crane.z = 600; }
+    if (crane) { crane.x = -80; crane.z = 618; }
     // Only the actions that can actually be taken burn amber.
     state.nearTalk = false;
     state.nearGather = true;

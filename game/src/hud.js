@@ -136,6 +136,29 @@ export function drawMinimap(ctx, state) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  // Spur paths in the same shape the ground draws them (GPT
+  // optimisation round 2): the fork-to-pier spur the cover is riding
+  // is lifted bright so the minimap proves the same choice, the falls
+  // spur stays quieter dashed.
+  for (const [style, width, dash] of [['rgba(255,251,238,0.9)', 6, []], ['#d98a3a', 3.2, []]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(500));
+    ctx.quadraticCurveTo(mapX(-20), mapY(524), mapX(-38), mapY(542));
+    ctx.stroke();
+  }
+  for (const [style, width] of [['rgba(255,251,238,0.8)', 5], ['#b06a3a', 2.6]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(575));
+    ctx.quadraticCurveTo(mapX(30), mapY(600), mapX(58), mapY(620));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
   // Landmark lanterns: the ones already lit burn, the rest wait grey —
   // the map shows the same world state as the road (R3 review).
   for (const lm of LANDMARKS) {
@@ -157,7 +180,9 @@ export function drawMinimap(ctx, state) {
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 2;
-  star(ctx, qx, qy, 14, 6.5);
+  // Same gold diamond as the cover marker and the full map (GPT
+  // optimisation round 2): one quest symbol everywhere.
+  diamond(ctx, qx, qy, 13);
   ctx.fill(); ctx.stroke();
   // Player arrow with a white ring so it never gets lost, plus a view
   // cone showing which way the rider faces on the road.
@@ -187,6 +212,16 @@ export function drawMinimap(ctx, state) {
   ctx.fillStyle = '#ffd65a';
   ctx.font = '800 15px system-ui, sans-serif';
   ctx.fillText('N ↑', x + w - 40, y + 24);
+}
+
+// The one quest symbol: gold diamond, cover marker to map legend.
+export function diamond(ctx, x, y, r) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r * 0.72, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r * 0.72, y);
+  ctx.closePath();
 }
 
 export function star(ctx, x, y, rOuter, rInner) {
