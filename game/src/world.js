@@ -1,6 +1,9 @@
 // Lantern Vale world data: four regions laid along one northbound valley route,
 // thirty quests in a single chain, twelve creatures, landmarks and gather nodes.
 // Coordinates are world units: x runs west(-) to east(+), z runs south(0) to north(900).
+// Ownership: world.js is pure data plus deterministic builders; it imports
+// nothing and holds no mutable state, so every other module may depend on
+// it and it depends on none of them.
 
 export const WORLD = { width: 260, length: 900 };
 

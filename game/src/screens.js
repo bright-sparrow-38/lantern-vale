@@ -1,5 +1,8 @@
 // Full-screen proof screens: the vale map that matches the world, the
 // creature codex, and the settlement ledger when the summit lantern burns.
+// Ownership: screens.js reads the same state main.js owns and derives
+// every number it shows from that state and world.js data — no screen
+// keeps its own progress counters. Depends on render/hud/world only.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
 import { diamond } from './hud.js';
 import { WORLD, REGIONS, LANDMARKS, CREATURES, QUESTS, LANTERN_TOTAL } from './world.js';

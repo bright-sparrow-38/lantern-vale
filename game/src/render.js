@@ -1,6 +1,12 @@
 // Over-the-shoulder perspective renderer: the camera rides behind the hero,
 // the valley runs to a horizon of snow peaks, and every landmark, lantern
 // post and creature is projected by depth so the route reads at a glance.
+//
+// Ownership: render.js owns only drawing the world (sky, ground, scatter,
+// landmarks, beasts, creatures, hero). It reads state, never mutates it;
+// game rules and state transitions live in main.js, data in world.js,
+// screen coordinates in projection.js, HUD in hud.js, full screens in
+// screens.js. Dependency direction: render -> world + projection only.
 import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
 import { VIEW, project } from './projection.js';
 
@@ -15,6 +21,7 @@ function mixColor(hexA, hexB, t) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
+// ---- Section: sky, backdrop ranges, region skylines, weather ----
 export function drawSky(ctx, state) {
   const dayT = state.dayT; // 0 dawn, 0.5 noon, 1 dusk
   const top = mixColor('#3d7ac8', '#2c4a8a', Math.abs(dayT - 0.5) * 1.2);
@@ -89,7 +96,6 @@ export function drawBackdrop(ctx, cam) {
   beam.addColorStop(1, 'rgba(255,214,90,0.75)');
   ctx.fillStyle = beam;
   ctx.fillRect(summitX - 8, 104, 16, VIEW.horizon - 104);
-  drawLanternGlow(ctx, summitX, 196, 15);
   // Far snow range across the whole horizon, contrast lowered so the
   // quest marker stays the brightest gold in frame (GPT 9-point round).
   ctx.fillStyle = '#7fa8cc';
@@ -111,6 +117,29 @@ export function drawBackdrop(ctx, cam) {
     ctx.lineTo(x + px * 0.4 - 18, y + 32);
     ctx.closePath(); ctx.fill();
   }
+  // The Summit Lantern tower as a tiered-roof silhouette (continue-9
+  // round): the far goal must be recognisable by outline alone, not
+  // just a glow — three stacked roofs narrowing to the burning lantern,
+  // dark against the pale peaks so it survives thumbnail size.
+  const towerBase = VIEW.horizon + 10;
+  ctx.fillStyle = '#44557e';
+  ctx.beginPath();
+  ctx.moveTo(summitX - 17, towerBase);
+  ctx.lineTo(summitX - 12, towerBase - 96);
+  ctx.lineTo(summitX + 12, towerBase - 96);
+  ctx.lineTo(summitX + 17, towerBase);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2e3a5c';
+  for (const [ry, rw] of [[-34, 46], [-64, 38], [-92, 30]]) {
+    ctx.beginPath();
+    ctx.moveTo(summitX - rw, towerBase + ry);
+    ctx.quadraticCurveTo(summitX, towerBase + ry - 15, summitX + rw, towerBase + ry);
+    ctx.lineTo(summitX + rw * 0.72, towerBase + ry + 7);
+    ctx.lineTo(summitX - rw * 0.72, towerBase + ry + 7);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillRect(summitX - 3, towerBase - 122, 6, 22);
+  drawLanternGlow(ctx, summitX, towerBase - 106, 15);
   // Mid ridges, deeper green, framing the valley mouth.
   ctx.fillStyle = '#5da86e';
   ridge(ctx, px, [[-60, 352], [60, 262], [190, 318], [300, 276], [420, 344], [560, 352]]);
@@ -316,6 +345,7 @@ export function drawRegionParticles(ctx, state) {
 }
 
 // Ground in depth bands, the pale route down the middle, lake water west.
+// ---- Section: ground bands, road and spurs, lake water, texture ----
 export function drawGround(ctx, cam, state) {
   const step = 6;
   for (let z = cam.z + 420; z > cam.z + 2; z -= step) {
@@ -375,10 +405,13 @@ export function drawGround(ctx, cam, state) {
       ctx.lineTo(b.x, b.y); ctx.lineTo(a.x, a.y);
       ctx.closePath(); ctx.fill();
     }
-    // Mirror Lake water on the west side of its region.
+    // Mirror Lake water on the west side of its region. The shoreline
+    // curves — a bay, not a ruler edge — and the sand follows it, so
+    // the spur visibly bends around the water (continue-9 review).
     if (region.id === 'lake') {
-      const wl = project(cam, -150, z), wr = project(cam, -29, z);
-      const wfl = project(cam, -150, z + step), wfr = project(cam, -29, z + step);
+      const shoreX = (zz) => -29 + Math.sin(zz * 0.021) * 7;
+      const wl = project(cam, -150, z), wr = project(cam, shoreX(z), z);
+      const wfl = project(cam, -150, z + step), wfr = project(cam, shoreX(z + step), z + step);
       ctx.fillStyle = mixColor('#57b6d9', '#bfe6f2', fog * 0.6);
       ctx.beginPath();
       ctx.moveTo(wfl.x, wfl.y); ctx.lineTo(wfr.x, wfr.y);
@@ -409,9 +442,9 @@ export function drawGround(ctx, cam, state) {
           ctx.beginPath(); ctx.arc(pad.x, pad.y - 1, Math.max(1, 0.7 * pad.scale), 0, Math.PI * 2); ctx.fill();
         }
       }
-      // Sandy shore where water meets grass.
-      const sl = project(cam, -31, z), sr = project(cam, -26, z);
-      const sfl = project(cam, -31, z + step), sfr = project(cam, -26, z + step);
+      // Sandy shore where water meets grass, following the same curve.
+      const sl = project(cam, shoreX(z) - 2, z), sr = project(cam, shoreX(z) + 3, z);
+      const sfl = project(cam, shoreX(z + step) - 2, z + step), sfr = project(cam, shoreX(z + step) + 3, z + step);
       ctx.fillStyle = mixColor('#ecd9a8', '#e6e2c8', fog * 0.7);
       ctx.beginPath();
       ctx.moveTo(sfl.x, sfl.y); ctx.lineTo(sfr.x, sfr.y);
@@ -632,6 +665,7 @@ const SCATTER_DRAW = {
   lanternPost: drawLanternPost, rock: drawRock, flower: drawFlowerPatch, reed: drawReeds,
 };
 
+// ---- Section: scatter props and landmarks (each landmark one kind) ----
 export function drawScatter(ctx, cam, scatter, state) {
   for (const item of scatter) {
     const dz = item.z - cam.z;
@@ -745,18 +779,69 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
     ctx.lineTo(p.x, p.y - h * 0.98);
     ctx.lineTo(p.x + w * 0.48, p.y - h * 0.76);
     ctx.closePath(); ctx.fill();
+    // Torii gate framing the shrine (continue-9 round): twin pillars and
+    // a double lintel give the far landmark a silhouette no house or
+    // peak shares, readable by outline alone at the road's vanishing
+    // point.
+    const gateW = w * 1.5, gateH = h * 1.12;
+    ctx.fillStyle = '#8a2f22';
+    ctx.fillRect(p.x - gateW / 2, p.y - gateH, w * 0.11, gateH);
+    ctx.fillRect(p.x + gateW / 2 - w * 0.11, p.y - gateH, w * 0.11, gateH);
+    ctx.beginPath();
+    ctx.moveTo(p.x - gateW * 0.62, p.y - gateH - h * 0.1);
+    ctx.quadraticCurveTo(p.x, p.y - gateH - h * 0.02, p.x + gateW * 0.62, p.y - gateH - h * 0.1);
+    ctx.lineTo(p.x + gateW * 0.62, p.y - gateH + h * 0.02);
+    ctx.quadraticCurveTo(p.x, p.y - gateH + h * 0.1, p.x - gateW * 0.62, p.y - gateH + h * 0.02);
+    ctx.closePath(); ctx.fill();
+    ctx.fillRect(p.x - gateW * 0.52, p.y - gateH + h * 0.2, gateW * 1.04, h * 0.07);
     (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x, p.y - h * 0.6, w * (lm.kind === 'summit' ? 0.16 : 0.11));
   } else if (lm.kind === 'pier') {
+    // A curved pier reaching into the bay with a lantern arch at its
+    // end (continue-9 round): a silhouette the rider view and the map
+    // glyph share, so the lake shore is a place, not blue fill.
     const w = 26 * u;
     ctx.fillStyle = '#8a5a34';
     ctx.beginPath();
-    ctx.moveTo(p.x - w * 0.7, p.y); ctx.lineTo(p.x - w * 0.1, p.y - w * 0.16);
-    ctx.lineTo(p.x + w * 0.5, p.y - w * 0.16); ctx.lineTo(p.x + w * 0.2, p.y);
+    ctx.moveTo(p.x - w * 0.78, p.y + w * 0.04);
+    ctx.quadraticCurveTo(p.x - w * 0.3, p.y - w * 0.2, p.x + w * 0.42, p.y - w * 0.18);
+    ctx.lineTo(p.x + w * 0.55, p.y - w * 0.02);
+    ctx.quadraticCurveTo(p.x - w * 0.2, p.y + w * 0.1, p.x - w * 0.55, p.y + w * 0.16);
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(253,240,210,0.55)';
+    ctx.lineWidth = Math.max(1, w * 0.022);
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4;
+      ctx.beginPath();
+      ctx.moveTo(p.x - w * (0.62 - t * 1.05), p.y + w * (0.02 - t * 0.14));
+      ctx.lineTo(p.x - w * (0.5 - t * 1.05), p.y + w * (0.13 - t * 0.14));
+      ctx.stroke();
+    }
     ctx.strokeStyle = '#5d4230';
-    ctx.lineWidth = Math.max(1, w * 0.03);
-    ctx.beginPath(); ctx.moveTo(p.x + w * 0.34, p.y - w * 0.16); ctx.lineTo(p.x + w * 0.34, p.y - w * 0.52); ctx.stroke();
-    drawLanternGlow(ctx, p.x + w * 0.34, p.y - w * 0.46, w * 0.05);
+    ctx.lineWidth = Math.max(1.2, w * 0.035);
+    for (const dx of [-0.62, -0.28, 0.08, 0.42]) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + dx * w, p.y - w * 0.08);
+      ctx.lineTo(p.x + dx * w, p.y + w * 0.14);
+      ctx.stroke();
+    }
+    // Lantern arch over the pier end: two posts, a curved beam, three
+    // hanging lanterns reflected in the bay.
+    ctx.lineWidth = Math.max(1.6, w * 0.045);
+    ctx.beginPath(); ctx.moveTo(p.x - w * 0.66, p.y); ctx.lineTo(p.x - w * 0.66, p.y - w * 0.52); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x - w * 0.2, p.y - w * 0.1); ctx.lineTo(p.x - w * 0.2, p.y - w * 0.58); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(p.x - w * 0.78, p.y - w * 0.5);
+    ctx.quadraticCurveTo(p.x - w * 0.43, p.y - w * 0.68, p.x - w * 0.08, p.y - w * 0.56);
+    ctx.stroke();
+    for (const t of [0.18, 0.5, 0.82]) {
+      const lx = p.x - w * (0.78 - t * 0.7);
+      const ly = p.y - w * (0.5 + Math.sin(t * Math.PI) * 0.13) + w * 0.09;
+      drawLanternGlow(ctx, lx, ly, Math.max(3, w * 0.05));
+      ctx.fillStyle = 'rgba(255,214,120,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(lx, p.y + w * 0.2, w * 0.05, w * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (lm.kind === 'rock') {
     drawRock(ctx, p, 3.4);
     ctx.fillStyle = '#2e2e2e';
@@ -802,6 +887,89 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   }
 }
 
+// The fork signpost where the pier spur leaves the main road
+// (continue-9 round): route choice with its price on its face. West
+// is the fight — ember eyes and a sword; north-east is the falls
+// lantern, and lighting it truly costs one flask of oil (main.js
+// interact), pressed from two herbs (craft). Cost and reward are
+// readable in the world, not just in the quest chain.
+export function drawForkSignpost(ctx, cam, state) {
+  // Foreground left of the fork, beside the spur it prices: the fight
+  // board sits on the same side as the wraith it points to, so cover
+  // pairing needs no second look (continue-9 review).
+  const p = project(cam, -11, 510);
+  if (!p || p.dz > 220) return;
+  const u = p.scale;
+  shadowEllipse(ctx, p, 5 * u);
+  // Post and cap.
+  ctx.fillStyle = '#6a4a30';
+  ctx.fillRect(p.x - 0.32 * u, p.y - 6.4 * u, 0.64 * u, 6.4 * u);
+  ctx.fillStyle = '#8a5a34';
+  ctx.beginPath();
+  ctx.moveTo(p.x - 0.7 * u, p.y - 6.4 * u);
+  ctx.lineTo(p.x, p.y - 7.1 * u);
+  ctx.lineTo(p.x + 0.7 * u, p.y - 6.4 * u);
+  ctx.closePath(); ctx.fill();
+  const board = (topY, dir, fill, drawIcon, text) => {
+    // Boards and icons sized to read at contact-sheet scale: the choice
+    // must survive without its small print (continue-9 review).
+    const bw = 9.6 * u, bh = 2.0 * u;
+    const x0 = dir < 0 ? p.x - bw : p.x;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    if (dir < 0) {
+      ctx.moveTo(x0 + 1.1 * u, topY);
+      ctx.lineTo(x0 + bw, topY);
+      ctx.lineTo(x0 + bw, topY + bh);
+      ctx.lineTo(x0 + 1.1 * u, topY + bh);
+      ctx.lineTo(x0, topY + bh / 2);
+    } else {
+      ctx.moveTo(x0, topY);
+      ctx.lineTo(x0 + bw - 1.1 * u, topY);
+      ctx.lineTo(x0 + bw, topY + bh / 2);
+      ctx.lineTo(x0 + bw - 1.1 * u, topY + bh);
+      ctx.lineTo(x0, topY + bh);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,38,16,0.85)';
+    ctx.lineWidth = Math.max(1.5, 0.09 * u);
+    ctx.stroke();
+    drawIcon(x0 + (dir < 0 ? 2.1 * u : 1.5 * u), topY + bh / 2, u);
+    ctx.fillStyle = '#fff7e0';
+    ctx.font = `800 ${Math.max(11, 0.72 * u)}px system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(text, x0 + (dir < 0 ? 3.2 * u : 3.0 * u), topY + bh / 2 + 0.26 * u);
+  };
+  // West board: the wraith, priced in risk — ember eyes and a crossed
+  // sword big enough to read with the text covered.
+  board(p.y - 6.6 * u, -1, '#33334f', (ix, iy, uu) => {
+    ctx.fillStyle = '#ffd65a';
+    for (const dx of [-0.4, 0.4]) {
+      ctx.beginPath(); ctx.arc(ix + dx * uu, iy - 0.34 * uu, Math.max(2.4, 0.2 * uu), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = '#ffd65a';
+    ctx.lineWidth = Math.max(2.2, 0.17 * uu);
+    ctx.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(ix - s * 0.55 * uu, iy + 0.62 * uu);
+      ctx.lineTo(ix + s * 0.55 * uu, iy - 0.05 * uu);
+      ctx.stroke();
+    }
+  }, 'Wraith · fight');
+  // North-east board: the falls lantern, priced in oil — a lit lantern
+  // and a single oil drop, no reading required.
+  board(p.y - 4.4 * u, 1, '#8a5a34', (ix, iy, uu) => {
+    drawLanternGlow(ctx, ix - 0.3 * uu, iy, Math.max(5, 0.58 * uu));
+    ctx.fillStyle = '#ffd65a';
+    ctx.beginPath();
+    ctx.moveTo(ix + 0.62 * uu, iy - 0.62 * uu);
+    ctx.quadraticCurveTo(ix + 1.0 * uu, iy + 0.1 * uu, ix + 0.62 * uu, iy + 0.52 * uu);
+    ctx.quadraticCurveTo(ix + 0.24 * uu, iy + 0.1 * uu, ix + 0.62 * uu, iy - 0.62 * uu);
+    ctx.fill();
+  }, 'Falls lantern · 1 oil');
+}
+
 export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -812,6 +980,7 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// ---- Section: actors — quest marker/NPC, nodes, beasts, creatures ----
 // The quest target: a pillar of light and a bobbing diamond, readable far off.
 export function drawQuestMarker(ctx, cam, quest, state) {
   const p = project(cam, quest.x, quest.z);
@@ -1111,6 +1280,7 @@ export function drawCreature(ctx, cam, c, state) {
 // (GPT judge round), lifted clear of the bottom edge so the whole deer
 // reads, while the lake encounter holds the left midground and the road
 // diagonals past the shoulder to the shrine.
+// ---- Section: hero, lantern aura, foreground framing ----
 export function drawHero(ctx, state) {
   // The lantern aura: a warm ring of safe light around the rider.
   // Shadow beasts stop at its edge — the loop made visible.
@@ -1146,6 +1316,8 @@ export function drawHero(ctx, state) {
   ctx.setLineDash([]);
   ctx.save();
   ctx.translate(742, VIEW.h - 118);
+  // Body pitch rocks with the gait: a gallop the still frame can prove.
+  ctx.rotate(state.moving ? Math.sin(state.gaitPhase || 0) * 0.022 : 0);
   ctx.scale(0.56, 0.56);
   ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
@@ -1157,8 +1329,18 @@ export function drawHero(ctx, state) {
   ctx.fillStyle = 'rgba(30,60,30,0.3)';
   ctx.beginPath(); ctx.ellipse(cx, VIEW.h - 18, 190, 30, 0, 0, Math.PI * 2); ctx.fill();
   // Riding dust: soft puffs kicked up behind the hooves while moving, so
-  // a still frame still reads as motion (polish round).
+  // a still frame still reads as motion (polish round). Hoofprints fade
+  // down the road behind and dust streaks stretch toward the camera:
+  // the frame proves speed, not just stride (continue-9 round).
   if (state.moving) {
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      ctx.fillStyle = `rgba(120,90,50,${0.34 * (1 - ph)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx + (i % 2 ? 118 : -118) + (i % 2 ? 1 : -1) * ph * 60,
+        VIEW.h - 6 - ph * 66, 17 - ph * 7, (17 - ph * 7) * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     for (let i = 0; i < 7; i++) {
       const ph = (state.time * 1.7 + i / 7) % 1;
       const dx = (i % 2 ? 1 : -1) * (46 + ph * 130) + Math.sin(i * 9.1) * 22;
@@ -1167,6 +1349,13 @@ export function drawHero(ctx, state) {
       ctx.beginPath();
       ctx.ellipse(cx + dx, VIEW.h - 26 + dy, 20 + ph * 34, (20 + ph * 34) * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = `rgba(255,248,225,${0.3 * (1 - ph)})`;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * 1.15, VIEW.h - 18 + dy * 0.4);
+      ctx.lineTo(cx + dx * 1.5, VIEW.h + 26);
+      ctx.stroke();
     }
   }
   // Deer hindquarters and back, warm chestnut with cream spots.
@@ -1184,7 +1373,7 @@ export function drawHero(ctx, state) {
   ctx.beginPath(); ctx.ellipse(cx + 148, y - 92, 52, 84, -0.25, 0, Math.PI * 2); ctx.fill();
   // Hind legs mid-stride below the haunches, hooves dark against the
   // road: the mount is going somewhere, not parked (polish round).
-  const stride = state.moving ? Math.sin(gait) * 24 : 0;
+  const stride = state.moving ? Math.sin(gait) * 38 : 0;
   for (const s of [-1, 1]) {
     const lift = s < 0 ? stride : -stride;
     ctx.strokeStyle = '#9a6836';
@@ -1213,7 +1402,11 @@ export function drawHero(ctx, state) {
   ctx.ellipse(cx, y - 222, 32, 34, 0, 0, Math.PI * 2);
   ctx.fill();
   // Deer neck and head ahead of the rider, turned a little toward the road
-  // so muzzle, eye and both lantern antlers read from behind.
+  // so muzzle, eye and both lantern antlers read from behind. The head
+  // bobs against the gait and the ears pin back at speed: posture a
+  // still frame can honestly prove (continue-9 round).
+  ctx.save();
+  ctx.translate(0, state.moving ? Math.sin(gait + 0.9) * 7 : 0);
   ctx.fillStyle = '#c98a4b';
   ctx.beginPath();
   ctx.ellipse(cx + 118, y - 310, 52, 104, -0.42, 0, Math.PI * 2);
@@ -1234,11 +1427,11 @@ export function drawHero(ctx, state) {
   ctx.beginPath(); ctx.arc(cx + 188, y - 416, 8, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(cx + 191, y - 419, 2.6, 0, Math.PI * 2); ctx.fill();
-  // Ears, wide and alert.
+  // Ears, wide and alert — pinned flatter the faster the ride.
   for (const s of [-1, 1]) {
     ctx.save();
     ctx.translate(cx + 142 + s * 38, y - 438);
-    ctx.rotate(s * 0.95);
+    ctx.rotate(s * (0.95 + (state.moving ? 0.34 : 0)));
     ctx.fillStyle = '#c98a4b';
     ctx.beginPath(); ctx.ellipse(0, 0, 17, 46, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f3c9b8';
@@ -1267,6 +1460,7 @@ export function drawHero(ctx, state) {
     ctx.stroke();
     drawLanternGlow(ctx, ax + s * 110, ay - 38, 24);
   }
+  ctx.restore(); // head bob ends; the rider keeps his own rhythm
   // Rider: teal cloak from behind, hood down, red scarf streaming.
   const cloak = ctx.createLinearGradient(cx - 90, y - 470, cx + 90, y - 200);
   cloak.addColorStop(0, '#2e8a8a');
@@ -1296,13 +1490,20 @@ export function drawHero(ctx, state) {
   ctx.strokeStyle = '#c0392b';
   ctx.lineWidth = 6;
   ctx.beginPath(); ctx.moveTo(cx - 16, y - 528); ctx.lineTo(cx + 22, y - 512); ctx.stroke();
-  // Scarf streaming to the left in the riding wind.
+  // Scarf streaming to the left in the riding wind, two tails at
+  // different phases so the wind itself has a direction and a speed.
   const wave = Math.sin(state.time * 5) * 8;
   ctx.fillStyle = '#d94f3d';
   ctx.beginPath();
   ctx.moveTo(cx - 30, y - 448);
   ctx.quadraticCurveTo(cx - 130, y - 436 + wave, cx - 196, y - 398 + wave * 1.6);
   ctx.quadraticCurveTo(cx - 128, y - 404 + wave, cx - 34, y - 420);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c24334';
+  ctx.beginPath();
+  ctx.moveTo(cx - 26, y - 432);
+  ctx.quadraticCurveTo(cx - 104, y - 402 - wave, cx - 158, y - 352 - wave * 1.4);
+  ctx.quadraticCurveTo(cx - 96, y - 380 - wave * 0.6, cx - 30, y - 408);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#b83a2a';
   ctx.beginPath(); ctx.ellipse(cx, y - 440, 40, 17, 0, 0, Math.PI * 2); ctx.fill();

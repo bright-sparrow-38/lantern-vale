@@ -37,3 +37,33 @@ Follow the light pillar and the compass star to the next quest. The map
 matches the world: landmarks carry their names and walking distances, and
 the dashed route runs from the village gate to the summit. A daily seed
 stirs one event in the vale each day.
+
+Route choice has a price you can read before you take it: spur paths
+leave the main road for the pier and the falls, the fork signpost names
+what each way costs — a fight with the lake wraith, or one flask of oil
+to light the falls lantern — and oil itself is pressed from two herbs,
+so gathering, crafting, lighting and fighting trade against each other
+all the way up the valley.
+
+## Architecture
+
+One mutable state, one owner: `game/src/main.js` holds the game state
+and every rule that changes it (movement, the lantern aura that shadow
+beasts cannot enter, quests, gathering, crafting, fighting, saving).
+Everything else reads state and draws:
+
+| Module | Owns | Depends on |
+| --- | --- | --- |
+| `world.js` | Regions, quests, creatures, landmarks, scatter builders | nothing |
+| `projection.js` | Camera constants, world→screen projection | nothing |
+| `persistence.js` | Save keys, checksum envelope, dual-copy storage | nothing |
+| `render.js` | Drawing the world: sky, ground, landmarks, beasts, hero | world, projection |
+| `hud.js` | Quest panel, compass, minimap, decision badges | render, world |
+| `screens.js` | Full map, creature codex, settlement | render, hud, world |
+| `main.js` | State, rules, input, save validation, frame loop | all of the above |
+
+Progress counts are derived, never stored twice: lit lanterns and met
+creatures are id sets in state, and every screen reads the same derived
+counts, so HUD, map, codex and settlement cannot disagree. Saves are
+checksummed and written to two copies; a corrupted primary heals from
+the backup instead of zeroing the journey.

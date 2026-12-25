@@ -1,5 +1,8 @@
 // Heads-up display: quest panel, compass, minimap, decision badges and the
 // content strip. Everything sits outside the hero's space, big and readable.
+// Ownership: hud.js only reads state to draw overlays; it owns no game
+// data and mutates nothing. Depends on render.js primitives and world.js
+// data; main.js decides when each overlay is drawn.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
 import { WORLD, REGIONS, LANDMARKS, QUESTS } from './world.js';
 

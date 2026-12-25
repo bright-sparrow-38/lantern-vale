@@ -1,11 +1,23 @@
 // Lantern Vale: ride the glow deer up one valley route, quest by quest,
 // lighting every lantern from the village gate to the summit.
+//
+// Architecture and state ownership (continue-9 round): main.js owns the
+// single mutable game state and every rule that changes it — movement,
+// the lantern aura, quest completion, gathering, crafting oil, fighting,
+// saving. Nothing else mutates state. Dependencies point one way:
+//   main -> world (data) · render (world drawing) · hud · screens
+//           · persistence (storage mechanics only)
+//   render -> world + projection · hud -> render + world
+//   screens -> render + hud + world · persistence -> nothing
+// Counts (lanterns lit, creatures met) are derived by syncCounts from
+// id sets, never stored as independent numbers, so HUD, map, codex and
+// settlement cannot disagree about progress.
 import { WORLD, QUESTS, CREATURES, LANTERN_QUESTS, LANTERN_TOTAL, GATHER_NEED, buildScatter, buildGatherNodes, dailySeed, seededRandom } from './world.js';
 import {
   VIEW, drawSky, drawBackdrop, drawRegionSkyline, drawRegionParticles,
   drawGround, drawScatter, drawLandmark,
   drawQuestMarker, drawQuestNpc, drawGatherNode, drawShadowBeast, drawCreature,
-  drawHero, drawForeground,
+  drawForkSignpost, drawHero, drawForeground,
 } from './render.js';
 import { LANDMARKS } from './world.js';
 import {
@@ -30,6 +42,7 @@ const DAILY_EVENTS = [
   'Glow herbs shine brighter',
 ];
 
+// ---- Section: state construction (the one mutable state) ----
 function makeState() {
   const seed = dailySeed();
   const rand = seededRandom(seed);
@@ -102,6 +115,7 @@ function syncCounts() {
   state.creaturesMet = state.metCreatures.length;
 }
 
+// ---- Section: save/load (validation here, storage in persistence.js) ----
 function saveGame() {
   if (shotMode) return;
   try {
@@ -195,6 +209,7 @@ function toast(text) {
   state.toastUntil = state.time + 3.2;
 }
 
+// ---- Section: rules — quests, gather, craft, fight, input ----
 function completeQuest() {
   const q = state.quest;
   state.questsDone = Math.min(QUESTS.length, state.questsDone + 1);
@@ -296,6 +311,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
+// ---- Section: per-frame update — movement, aura, beasts, creatures ----
 function update(dt) {
   state.time += dt;
   state.dayT = (state.dayT + dt / 240) % 1;
@@ -379,6 +395,7 @@ function update(dt) {
   if (state.saveTimer > 2) { state.saveTimer = 0; saveGame(); }
 }
 
+// ---- Section: frame composition and deterministic screenshot scenes ----
 function drawWorld(sceneOnly = false) {
   // Lateral offset: the road diagonals up to the right-third shrine and
   // the west shore opens on the left (GPT judge round).
@@ -393,6 +410,7 @@ function drawWorld(sceneOnly = false) {
   for (const node of state.nodes) drawables.push({ z: node.z, draw: () => drawGatherNode(ctx, cam, node, state) });
   for (const beast of state.beasts) if (beast.hp > 0) drawables.push({ z: beast.z, draw: () => drawShadowBeast(ctx, cam, beast, state) });
   for (const c of state.creatures) drawables.push({ z: c.z, draw: () => drawCreature(ctx, cam, c, state) });
+  drawables.push({ z: 510, draw: () => drawForkSignpost(ctx, cam, state) });
   drawables.sort((a, b) => b.z - a.z);
   // Scatter is pre-sorted far-to-near; interleave by drawing in z bands.
   let di = 0;
@@ -467,11 +485,16 @@ function applyShot(name) {
     state.oil = 3;
     state.moving = true;
     state.speed = 26;
-    state.gaitPhase = 1.1;
+    state.gaitPhase = 1.57; // stride split at its widest, pitch at its peak
     const beast = state.beasts.find((b) => b.questId === 14);
-    // The wraith recoils at the edge of the lantern aura, smoking, at
-    // its real quest target: light touching shadow, no caption needed.
-    if (beast) { beast.x = -37; beast.z = 555; beast.hp = 2; beast.recoiling = true; }
+    // The wraith has hunted down the spur toward the rider (its real
+    // chase behaviour) and stands clear of the reeds and pier, whole
+    // silhouette against the shore: the fight decision, unobstructed
+    // (continue-9 review).
+    // Close enough that the lantern aura is visibly holding it off:
+    // smoking, recoiling, outside the ring the rider stands in — the
+    // consequence of the light, in the same frame as the choice.
+    if (beast) { beast.x = -16; beast.z = 532; beast.hp = 2; beast.recoiling = true; }
     state.nodes[0] = { name: 'Lotus Pod', x: 24, z: 545, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
     // Creature behaviour in the world: carp mid-leap, crane one-legged.
