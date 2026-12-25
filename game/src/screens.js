@@ -3,7 +3,7 @@
 // Ownership: screens.js reads the same state main.js owns and derives
 // every number it shows from that state and world.js data — no screen
 // keeps its own progress counters. Depends on render/hud/world only.
-import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
+import { VIEW, roundRect, drawLanternGlow, drawLanternDim, drawCrescentArch } from './render.js';
 import { diamond } from './hud.js';
 import { WORLD, REGIONS, LANDMARKS, CREATURES, QUESTS, LANTERN_TOTAL } from './world.js';
 
@@ -174,7 +174,9 @@ export function drawMapScreen(ctx, state) {
   LANDMARKS.forEach((lm) => {
     const lx = mapX(lm.x), ly = mapY(lm.z);
     const lit = lm.lanternQuestId !== null && state.litLanterns.includes(lm.lanternQuestId);
-    if (lm.kind === 'pier') {
+    if (lm.kind === 'stoneArch') {
+      drawCrescentArch(ctx, lx, ly, 49);
+    } else if (lm.kind === 'pier') {
       ctx.fillStyle = '#8a5a34';
       ctx.beginPath();
       ctx.moveTo(lx + 34, ly - 9); ctx.lineTo(lx - 44, ly + 16);
@@ -212,9 +214,10 @@ export function drawMapScreen(ctx, state) {
     const east = lm.x > 30;
     const falls = lm.label === 'Silver Falls';
     const pier = lm.label === 'Mirror Lake Pier';
-    ctx.textAlign = falls || pier ? 'center' : east ? 'right' : 'left';
-    const tx = falls ? lx + 6 : pier ? lx - 8 : east ? lx - 30 : lx + 30;
-    const ty = falls ? ly + 64 : pier ? ly + 60 : ly + 7;
+    const stoneArch = lm.kind === 'stoneArch';
+    ctx.textAlign = falls || pier || stoneArch ? 'center' : east ? 'right' : 'left';
+    const tx = stoneArch ? lx : falls ? lx + 6 : pier ? lx - 8 : east ? lx - 30 : lx + 30;
+    const ty = stoneArch ? ly + 21 : falls ? ly + 64 : pier ? ly + 60 : ly + 7;
     ctx.strokeStyle = 'rgba(253,246,223,0.92)';
     ctx.lineWidth = 5;
     ctx.strokeText(lm.label, tx, ty);

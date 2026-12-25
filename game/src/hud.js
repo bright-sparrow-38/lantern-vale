@@ -244,7 +244,7 @@ export function drawDecisionBadges(ctx, state) {
   // (GPT optimisation round): a greyed-out Talk is noise at thumbnail
   // size; the live choices burn amber and own the corner.
   const badges = [
-    ['E', 'Talk', state.nearTalk],
+    ['E', state.nearLight ? 'Light' : 'Talk', state.nearTalk || state.nearLight],
     ['F', 'Gather', state.nearGather],
     ['⚔', 'Fight', state.nearFight],
   ].filter((b) => b[2]);

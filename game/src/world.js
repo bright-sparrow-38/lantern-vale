@@ -6,6 +6,7 @@
 // it and it depends on none of them.
 
 export const WORLD = { width: 260, length: 900 };
+export const FORK_SIGN = { x: -6, z: 495 };
 
 export const REGIONS = [
   { id: 'village', name: 'Lantern Village', zFrom: 0, zTo: 240, ground: '#7ec850', groundFar: '#a8dc7a', accent: '#ffb347' },
@@ -30,6 +31,7 @@ export const LANDMARKS = [
   { name: 'Panda Rock', x: 58, z: 360, kind: 'rock', label: 'Panda Rock', lanternQuestId: 9 },
   { name: 'Lake Pier', x: -40, z: 540, kind: 'pier', label: 'Mirror Lake Pier', lanternQuestId: null },
   { name: 'Falls', x: 66, z: 625, kind: 'falls', label: 'Silver Falls', lanternQuestId: 15 },
+  { name: 'Crescent Arch', x: -36, z: 674, kind: 'stoneArch', label: 'Crescent Arch', lanternQuestId: null },
   { name: 'Shrine Steps', x: 0, z: 725, kind: 'shrine', label: 'Shrine Steps', lanternQuestId: 20 },
   { name: 'Summit Lantern', x: 0, z: 868, kind: 'summit', label: 'Summit Lantern', lanternQuestId: 29 },
 ];
@@ -139,7 +141,8 @@ export function buildScatter() {
     if (region.id === 'lake' && kind === 'bamboo') kind = 'tree';
     if (region.id === 'snow' && kind === 'house') kind = 'pine'; // nobody lives on the ridge
     if (region.id === 'bamboo' && kind === 'house') kind = 'bamboo';
-    items.push({ kind, x, z, s: 0.8 + rand() * 0.7, tone: rand() });
+    const item = { kind, x, z, s: 0.8 + rand() * 0.7, tone: rand() };
+    if (kind !== 'reed' || z < 524 || z > 551 || x < -58 || x > -24) items.push(item);
   }
   // Lantern posts line the whole route, alternating sides.
   for (let z = 30; z < WORLD.length - 20; z += 46) {

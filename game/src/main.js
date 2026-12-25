@@ -19,7 +19,7 @@ import {
   drawQuestMarker, drawQuestNpc, drawGatherNode, drawShadowBeast, drawCreature,
   drawForkSignpost, drawHero, drawForeground,
 } from './render.js';
-import { LANDMARKS } from './world.js';
+import { LANDMARKS, FORK_SIGN } from './world.js';
 import {
   drawQuestPanel, drawCompass, drawMinimap, drawDecisionBadges,
   drawStatusBar, drawToast,
@@ -92,8 +92,10 @@ function makeState() {
     beasts,
     creatures,
     nearTalk: false,
+    nearLight: false,
     nearGather: false,
     nearFight: false,
+    strike: null,
     toast: '',
     toastUntil: 0,
     dailyLabel: `Daily seed · ${DAILY_EVENTS[seed % DAILY_EVENTS.length]}`,
@@ -235,13 +237,26 @@ function distTo(x, z) {
   return Math.hypot(x - state.player.x, z - state.player.z);
 }
 
+const shrineLight = QUESTS.find((q) => q.id === 20);
+const nearUnlitShrine = () => state.quest.id >= 14 && state.quest.id < shrineLight.id &&
+  !state.litLanterns.includes(shrineLight.id) && distTo(shrineLight.x, shrineLight.z) <= 26;
+
 function interact() {
   const q = state.quest;
-  if (distTo(q.x, q.z) > 26) return;
-  if (q.kind === 'talk' || q.kind === 'deliver') completeQuest();
-  else if (q.kind === 'light') {
-    if (state.oil > 0) { state.oil--; completeQuest(); }
-    else toast('The lantern needs oil — craft some with Q (2 herbs)');
+  const atQuest = distTo(q.x, q.z) <= 26;
+  if (atQuest && (q.kind === 'talk' || q.kind === 'deliver')) { completeQuest(); return; }
+  const lamp = atQuest && q.kind === 'light' ? q : nearUnlitShrine() ? shrineLight : null;
+  if (!lamp) return;
+  if (!state.litLanterns.includes(lamp.id)) {
+    if (state.oil < 1) { toast('The lantern needs oil — craft some with Q (2 herbs)'); return; }
+    state.oil--;
+  }
+  if (lamp === q) completeQuest();
+  else {
+    state.litLanterns.push(lamp.id);
+    syncCounts();
+    toast('Shrine lit early · its quest still comes in order');
+    saveGame();
   }
 }
 
@@ -267,7 +282,9 @@ function fight() {
   if (!beast) return;
   beast.hp--;
   beast.z += 9;
-  beast.x += beast.x > state.player.x ? 6 : -6;
+  const direction = beast.x > state.player.x ? 1 : -1;
+  beast.x += direction * 6;
+  state.strike = { beast, direction, until: state.time + 0.34 };
   saveGame();
   if (beast.hp <= 0) {
     state.beastsRepelled++;
@@ -387,7 +404,8 @@ function update(dt) {
     const beast = state.beasts.find((b) => b.questId === q.id);
     if (beast && beast.hp <= 0) completeQuest();
   }
-  state.nearTalk = distTo(q.x, q.z) < 26 && (q.kind === 'talk' || q.kind === 'deliver' || q.kind === 'light');
+  state.nearLight = nearUnlitShrine() || (state.quest.kind === 'light' && distTo(state.quest.x, state.quest.z) <= 26);
+  state.nearTalk = distTo(q.x, q.z) < 26 && (q.kind === 'talk' || q.kind === 'deliver');
   state.nearGather = state.nodes.some((n) => !n.taken && distTo(n.x, n.z) < 24);
   state.nearFight = state.beasts.some((b) => b.hp > 0 && distTo(b.x, b.z) < 34);
   // Keep the save warm so leaving mid-road resumes mid-road.
@@ -410,7 +428,7 @@ function drawWorld(sceneOnly = false) {
   for (const node of state.nodes) drawables.push({ z: node.z, draw: () => drawGatherNode(ctx, cam, node, state) });
   for (const beast of state.beasts) if (beast.hp > 0) drawables.push({ z: beast.z, draw: () => drawShadowBeast(ctx, cam, beast, state) });
   for (const c of state.creatures) drawables.push({ z: c.z, draw: () => drawCreature(ctx, cam, c, state) });
-  drawables.push({ z: 510, draw: () => drawForkSignpost(ctx, cam, state) });
+  drawables.push({ z: FORK_SIGN.z, draw: () => drawForkSignpost(ctx, cam, state) });
   drawables.sort((a, b) => b.z - a.z);
   // Scatter is pre-sorted far-to-near; interleave by drawing in z bands.
   let di = 0;
@@ -424,7 +442,7 @@ function drawWorld(sceneOnly = false) {
     drawQuestNpc(ctx, cam, state.quest, state);
     drawQuestMarker(ctx, cam, state.quest, state);
   }
-  drawHero(ctx, state);
+  drawHero(ctx, state, cam);
   drawForeground(ctx, state);
   drawRegionParticles(ctx, state);
   if (sceneOnly) return;
@@ -462,40 +480,29 @@ function applyShot(name) {
   state.time = 12.5;
   state.dayT = 0.42;
   const midJourney = () => {
+    state.player = { x: -6, z: 500 };
+    state.herbs = 4;
+    state.oil = 1;
     state.questIndex = 13;
     state.quest = QUESTS[13];
+    const beast = state.beasts.find((b) => b.questId === state.quest.id);
+    if (beast) {
+      Object.assign(beast, { x: -19, z: 528, hp: 2, recoiling: true });
+      state.quest = { ...state.quest, x: beast.x, z: beast.z };
+    }
     state.questsDone = 13;
     state.litLanterns = [3, 9];
     state.metCreatures = [0, 1, 2, 3, 4, 5, 6, 7, 8];
     syncCounts();
   };
   if (name === 'play') {
-    // The choice made visible (GPT optimisation round 3): the rider
-    // has taken the pier spur and closed on the lake wraith until the
-    // lantern aura itself touches it — beast smoking at the ring's
-    // edge, main road still running right to the shrine. Light or
-    // fight, readable with text covered.
-    // Standing before the choice (GPT 9-point round): backed up to the
-    // fork itself, rider in the lower third, left spur running to the
-    // pier and wraith, main road keeping its vanishing point right.
-    state.player = { x: -6, z: 500 };
-    state.camX = -6 * 0.82 + 4;
     midJourney();
-    state.herbs = 4;
-    state.oil = 3;
+    state.camX = state.player.x * 0.82 + 4;
     state.moving = true;
     state.speed = 26;
-    state.gaitPhase = 1.57; // stride split at its widest, pitch at its peak
-    const beast = state.beasts.find((b) => b.questId === 14);
-    // The wraith has hunted down the spur toward the rider (its real
-    // chase behaviour) and stands clear of the reeds and pier, whole
-    // silhouette against the shore: the fight decision, unobstructed
-    // (continue-9 review).
-    // Close enough that the lantern aura is visibly holding it off:
-    // smoking, recoiling, outside the ring the rider stands in — the
-    // consequence of the light, in the same frame as the choice.
-    if (beast) { beast.x = -16; beast.z = 532; beast.hp = 2; beast.recoiling = true; }
-    state.nodes[0] = { name: 'Lotus Pod', x: 24, z: 545, taken: false };
+    state.gaitPhase = Math.PI / 2;
+    state.riderWest = true;
+    state.nodes[0] = { name: 'Lotus Pod', x: 14, z: 512, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
     // Creature behaviour in the world: carp mid-leap, crane one-legged.
     const carp = state.creatures.find((c) => c.name === 'Mirror Carp');
@@ -506,18 +513,15 @@ function applyShot(name) {
     state.nearTalk = false;
     state.nearGather = true;
     state.nearFight = true;
-    // No caption toast on the cover: the aura touching the wraith is
-    // the evidence (GPT optimisation round).
+    const beast = state.beasts.find((b) => b.questId === state.quest.id);
+    Object.assign(beast, { x: -7, z: 522, hp: beast.maxHp, recoiling: false });
+    fight();
+    state.quest = { ...state.quest, x: beast.x, z: beast.z };
     state.toast = '';
     state.toastUntil = 0;
   } else if (name === 'map') {
     state.screen = 'map';
-    // Same save, same spot as the cover: YOU stands at the fork where
-    // the cover rides, quest diamond on the wraith ahead.
-    state.player = { x: -6, z: 500 };
     midJourney();
-    state.herbs = 4;
-    state.oil = 3;
   } else if (name === 'codex') {
     state.screen = 'codex';
     midJourney();
