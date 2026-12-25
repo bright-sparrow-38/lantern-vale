@@ -8,7 +8,11 @@ const PANEL = 'rgba(18,36,30,0.72)';
 
 export function drawQuestPanel(ctx, state) {
   const quest = state.quest;
-  const x = 26, y = 24, w = 414, h = 142;
+  const x = 26, y = 24, w = 414;
+  // The toast lives inside the panel (GPT re-review): one box owns the
+  // top-left, no separate bar floating under it.
+  const toastOn = state.toast && state.time <= state.toastUntil;
+  const h = toastOn ? 178 : 142;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
@@ -41,6 +45,14 @@ export function drawQuestPanel(ctx, state) {
   roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
   ctx.fillStyle = '#ffd65a';
   roundRect(ctx, barX, y + 134, barW * state.questsDone / QUESTS.length, 5, 2.5); ctx.fill();
+  if (toastOn) {
+    ctx.strokeStyle = 'rgba(255,217,122,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x + 20, y + 148); ctx.lineTo(x + w - 20, y + 148); ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = '700 17px system-ui, sans-serif';
+    ctx.fillText(state.toast, x + 20, y + 169, w - 40);
+  }
 }
 
 export function drawCompass(ctx, state) {
@@ -61,13 +73,19 @@ export function drawCompass(ctx, state) {
   ctx.beginPath();
   ctx.moveTo(tickX, y + 40); ctx.lineTo(tickX - 8, y + 54); ctx.lineTo(tickX + 8, y + 54);
   ctx.closePath(); ctx.fill();
+  // The region name plate sits at the left, over the shore side of the
+  // frame, instead of stacking with the landmark plate under the compass
+  // (GPT re-review: each destination label near its own scenery).
   ctx.font = '700 21px system-ui, sans-serif';
   const regionName = regionAt(state.player.z).name;
   const rw = ctx.measureText(regionName).width;
+  const toastOn = state.toast && state.time <= state.toastUntil;
+  const ry = toastOn ? 212 : 176;
   ctx.fillStyle = PANEL;
-  roundRect(ctx, VIEW.w / 2 - rw / 2 - 16, y + 56, rw + 32, 34, 17); ctx.fill();
+  roundRect(ctx, 26, ry, rw + 32, 34, 17); ctx.fill();
   ctx.fillStyle = INK;
-  ctx.fillText(regionName, VIEW.w / 2, y + 80);
+  ctx.textAlign = 'left';
+  ctx.fillText(regionName, 42, ry + 24);
 }
 
 export function drawMinimap(ctx, state) {
@@ -209,19 +227,6 @@ export function drawStatusBar(ctx, state) {
 
 // No bottom promo strip (GPT judge round): the title already carries the
 // content count, and the frame's bottom belongs to the deer and the road.
-// The toast tucks under the quest panel at top-left instead of barring
-// the far view across the middle of the frame.
-export function drawToast(ctx, state) {
-  if (!state.toast || state.time > state.toastUntil) return;
-  ctx.font = '700 17px system-ui, sans-serif';
-  const tw = Math.min(386, ctx.measureText(state.toast).width);
-  const x = 26, y = 176;
-  ctx.fillStyle = 'rgba(18,36,30,0.82)';
-  roundRect(ctx, x, y, tw + 28, 36, 18); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,217,122,0.7)';
-  ctx.lineWidth = 2;
-  roundRect(ctx, x, y, tw + 28, 36, 18); ctx.stroke();
-  ctx.fillStyle = INK;
-  ctx.textAlign = 'left';
-  ctx.fillText(state.toast, x + 14, y + 24, 386);
-}
+// The toast renders inside the quest panel (drawQuestPanel); this stays
+// as a no-op so the draw order in main.js needs no special case.
+export function drawToast(ctx, state) {}

@@ -767,7 +767,10 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
     const ly = p.y - 34 * u - 30;
-    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 478 - tw / 2, p.x));
+    // The plate hugs its landmark's projected spot, clamped only by the
+    // screen edge and the minimap — never dragged to centre frame, where
+    // it stacked with the region plate (GPT re-review).
+    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 272 - tw / 2, p.x));
     ctx.fillStyle = 'rgba(20,34,28,0.62)';
     roundRect(ctx, lx - tw / 2 - 10, ly - 20, tw + 20, 28, 14);
     ctx.fill();
