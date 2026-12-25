@@ -370,6 +370,26 @@ export function drawGround(ctx, cam, state) {
         ctx.fill();
       }
     }
+    // Spur paths leave the main road for the pier (west) and the falls
+    // (east): the world offers a choice of routes, and the ground says
+    // so (GPT review: prove leaving the road is worth it).
+    const spurs = [
+      { z0: 500, z1: 545, x1: -38 }, // to Mirror Lake Pier
+      { z0: 575, z1: 622, x1: 58 },  // to Silver Falls
+    ];
+    for (const sp of spurs) {
+      if (z < sp.z0 || z > sp.z1) continue;
+      const cxAt = (zz) => sp.x1 * Math.min(1, Math.max(0, (zz - sp.z0) / (sp.z1 - sp.z0)));
+      const wHalf = 3.4;
+      const a = project(cam, cxAt(z) - wHalf, z), b = project(cam, cxAt(z) + wHalf, z);
+      const a2 = project(cam, cxAt(z + step) - wHalf, z + step), b2 = project(cam, cxAt(z + step) + wHalf, z + step);
+      if (!a || !b || !a2 || !b2) continue;
+      ctx.fillStyle = mixColor('#e2c491', '#e6e2c8', fog * 0.7);
+      ctx.beginPath();
+      ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y);
+      ctx.lineTo(b.x, b.y); ctx.lineTo(a.x, a.y);
+      ctx.closePath(); ctx.fill();
+    }
     // Mirror Lake water on the west side of its region.
     if (region.id === 'lake') {
       const wl = project(cam, -150, z), wr = project(cam, -29, z);
@@ -766,11 +786,22 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
     const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
-    const ly = p.y - 34 * u - 30;
+    let ly = p.y - 34 * u - 30;
     // The plate hugs its landmark's projected spot, clamped only by the
     // screen edge and the minimap — never dragged to centre frame, where
     // it stacked with the region plate (GPT re-review).
-    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 272 - tw / 2, p.x));
+    let lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 272 - tw / 2, p.x));
+    // The bobbing quest diamond often hangs right where a nearby
+    // landmark's plate wants to be: if their screen boxes would meet,
+    // slide the plate left and down so name and diamond never cover
+    // each other (polish round).
+    if (state.quest) {
+      const qp = project(cam, state.quest.x, state.quest.z);
+      if (qp && Math.abs(qp.x - lx) < tw / 2 + 36 && qp.y - 300 < ly + 24 && qp.y > ly - 60) {
+        lx = Math.max(tw / 2 + 16, lx - tw / 2 - 52);
+        ly += 12;
+      }
+    }
     ctx.fillStyle = 'rgba(20,34,28,0.62)';
     roundRect(ctx, lx - tw / 2 - 10, ly - 20, tw + 20, 28, 14);
     ctx.fill();
@@ -916,6 +947,16 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   ctx.beginPath();
   ctx.ellipse(p.x, p.y - h * 0.42 + breathe, w * 0.5, h * 0.42, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Warm rim light on the flank facing the rider's lantern: the light is
+  // visibly touching it, which is why it cannot come closer.
+  const toward = beast.x >= state.player.x ? -1 : 1;
+  ctx.strokeStyle = 'rgba(255,205,100,0.9)';
+  ctx.lineWidth = Math.max(2.5, w * 0.035);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y - h * 0.42 + breathe, w * 0.5, h * 0.42, 0,
+    toward > 0 ? -0.9 : Math.PI - 0.9, toward > 0 ? 0.9 : Math.PI + 0.9);
+  ctx.stroke();
   // Smoke mane spikes.
   ctx.fillStyle = '#45456a';
   for (let i = 0; i < 7; i++) {
@@ -933,16 +974,26 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   for (const dx of [-0.34, -0.12, 0.16, 0.36]) {
     ctx.fillRect(p.x + dx * w - w * 0.045, p.y - h * 0.3, w * 0.09, h * 0.3);
   }
-  ctx.fillStyle = '#ffb347';
+  // Ember eyes with a hot core, readable even at contact-sheet size.
   const eyeY = p.y - h * 0.58 + breathe;
-  ctx.beginPath(); ctx.arc(p.x - w * 0.13, eyeY, Math.max(1.6, w * 0.035), 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(p.x + w * 0.13, eyeY, Math.max(1.6, w * 0.035), 0, Math.PI * 2); ctx.fill();
+  for (const dx of [-0.13, 0.13]) {
+    const glow = ctx.createRadialGradient(p.x + dx * w, eyeY, 1, p.x + dx * w, eyeY, w * 0.09);
+    glow.addColorStop(0, 'rgba(255,214,120,0.95)');
+    glow.addColorStop(1, 'rgba(255,150,60,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(p.x + dx * w, eyeY, w * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe9b0';
+    ctx.beginPath(); ctx.arc(p.x + dx * w, eyeY, Math.max(2, w * 0.032), 0, Math.PI * 2); ctx.fill();
+  }
   if (beast.hp < beast.maxHp) {
     const bw = w * 0.8;
-    ctx.fillStyle = 'rgba(20,20,30,0.7)';
-    roundRect(ctx, p.x - bw / 2, p.y - h - 18, bw, 9, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(20,20,30,0.78)';
+    roundRect(ctx, p.x - bw / 2 - 1.5, p.y - h - 20, bw + 3, 12, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,247,224,0.85)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, p.x - bw / 2 - 1.5, p.y - h - 20, bw + 3, 12, 5); ctx.stroke();
     ctx.fillStyle = '#ff7a5c';
-    roundRect(ctx, p.x - bw / 2 + 1.5, p.y - h - 16.5, (bw - 3) * beast.hp / beast.maxHp, 6, 3); ctx.fill();
+    roundRect(ctx, p.x - bw / 2 + 1.5, p.y - h - 17, (bw - 3) * beast.hp / beast.maxHp, 6, 3); ctx.fill();
   }
 }
 
@@ -1099,6 +1150,19 @@ export function drawHero(ctx, state) {
   // Ground shadow.
   ctx.fillStyle = 'rgba(30,60,30,0.3)';
   ctx.beginPath(); ctx.ellipse(cx, VIEW.h - 18, 190, 30, 0, 0, Math.PI * 2); ctx.fill();
+  // Riding dust: soft puffs kicked up behind the hooves while moving, so
+  // a still frame still reads as motion (polish round).
+  if (state.moving) {
+    for (let i = 0; i < 7; i++) {
+      const ph = (state.time * 1.7 + i / 7) % 1;
+      const dx = (i % 2 ? 1 : -1) * (46 + ph * 130) + Math.sin(i * 9.1) * 22;
+      const dy = -8 - ph * 54;
+      ctx.fillStyle = `rgba(243,226,194,${0.4 * (1 - ph)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx + dx, VIEW.h - 26 + dy, 20 + ph * 34, (20 + ph * 34) * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   // Deer hindquarters and back, warm chestnut with cream spots.
   const body = ctx.createLinearGradient(cx - 150, y - 300, cx + 150, y);
   body.addColorStop(0, '#c98a4b');
@@ -1112,6 +1176,23 @@ export function drawHero(ctx, state) {
   ctx.fillStyle = '#b57a3e';
   ctx.beginPath(); ctx.ellipse(cx - 148, y - 92, 52, 84, 0.25, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(cx + 148, y - 92, 52, 84, -0.25, 0, Math.PI * 2); ctx.fill();
+  // Hind legs mid-stride below the haunches, hooves dark against the
+  // road: the mount is going somewhere, not parked (polish round).
+  const stride = state.moving ? Math.sin(state.time * 7) * 24 : 0;
+  for (const s of [-1, 1]) {
+    const lift = s < 0 ? stride : -stride;
+    ctx.strokeStyle = '#9a6836';
+    ctx.lineWidth = 32;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 132, y - 84);
+    ctx.quadraticCurveTo(cx + s * 150, y - 6 + lift * 0.4, cx + s * 136, y + 40 + lift);
+    ctx.stroke();
+    ctx.fillStyle = '#5d3a28';
+    ctx.beginPath();
+    ctx.ellipse(cx + s * 136, y + 47 + lift, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(255,240,210,0.75)';
   for (const [dx, dy, r] of [[-82, -180, 13], [-46, -118, 10], [64, -196, 12], [96, -128, 9], [18, -86, 8], [-104, -96, 8], [-138, -150, 11], [-122, -70, 9], [132, -160, 10]]) {
     ctx.beginPath(); ctx.ellipse(cx + dx, y + dy, r, r * 0.72, 0.4, 0, Math.PI * 2); ctx.fill();

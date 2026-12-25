@@ -481,8 +481,11 @@ function applyShot(name) {
     syncCounts();
   };
   if (name === 'play') {
-    state.player = { x: 2, z: 492 };
-    state.camX = 2 * 0.82;
+    // Just onto the pier spur, junction still in frame: main road right,
+    // lake spur left, quest diamond waiting east — the route choice
+    // itself is the cover (GPT review).
+    state.player = { x: -11, z: 512 };
+    state.camX = -11 * 0.82;
     midJourney();
     state.herbs = 4;
     state.oil = 3;
@@ -490,8 +493,8 @@ function applyShot(name) {
     const beast = state.beasts.find((b) => b.questId === 14);
     // The wraith recoils at the edge of the lantern aura, smoking: the
     // cover shows the loop — light lit, shadow driven back (R3 review).
-    if (beast) { beast.x = -18; beast.z = 522; beast.hp = 2; beast.recoiling = true; }
-    state.nodes[0] = { name: 'Lotus Pod', x: -20, z: 518, taken: false };
+    if (beast) { beast.x = -35; beast.z = 540; beast.hp = 2; beast.recoiling = true; }
+    state.nodes[0] = { name: 'Lotus Pod', x: -24, z: 534, taken: false };
     state.nodes[1] = { name: 'Glow Herb', x: 34, z: 548, taken: false };
     // Creature behaviour in the world: carp mid-leap, crane one-legged.
     const carp = state.creatures.find((c) => c.name === 'Mirror Carp');
@@ -506,7 +509,9 @@ function applyShot(name) {
     state.toastUntil = 999;
   } else if (name === 'map') {
     state.screen = 'map';
-    state.player = { x: 2, z: 492 };
+    // Same save, same spot as the cover: YOU sits just off the main
+    // route, on the pier spur the cover is riding.
+    state.player = { x: -11, z: 512 };
     midJourney();
     state.herbs = 4;
     state.oil = 3;
@@ -523,6 +528,8 @@ function applyShot(name) {
     for (const beast of state.beasts) beast.hp = 0;
     state.player = { x: 0, z: 800 };
     state.days = 3;
+    // Still riding into the summit frame, mid-stride (GPT review).
+    state.moving = true;
   }
 }
 

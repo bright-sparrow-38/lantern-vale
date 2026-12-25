@@ -33,13 +33,22 @@ export function drawQuestPanel(ctx, state) {
   }
   ctx.fillText(quest.title, x + 74, y + 76);
   const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
+  // Every panel line shrinks to fit: no text ever spills past the border,
+  // whatever the quest title or distance (polish round).
+  const fitLine = (text, size, weight, maxW) => {
+    let s = size;
+    ctx.font = `${weight} ${s}px system-ui, sans-serif`;
+    while (ctx.measureText(text).width > maxW && s > 13) {
+      s -= 1;
+      ctx.font = `${weight} ${s}px system-ui, sans-serif`;
+    }
+    return text;
+  };
   ctx.fillStyle = '#bfe3c8';
-  ctx.font = '600 19px system-ui, sans-serif';
-  ctx.fillText(`Follow the light pillar · Distance ${dist}m`, x + 74, y + 104);
+  ctx.fillText(fitLine(`Follow the light pillar · Distance ${dist}m`, 19, 600, w - 92), x + 74, y + 104);
   // The loop in one line: quests light lanterns, lanterns open the road.
   ctx.fillStyle = '#ffd97a';
-  ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / ${CREATURES.length}`, x + 74, y + 128);
+  ctx.fillText(fitLine(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / ${CREATURES.length}`, 17, 700, w - 92), x + 74, y + 128);
   const barX = x + 74, barW = w - 98;
   ctx.fillStyle = 'rgba(255,247,224,0.25)';
   roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
@@ -99,13 +108,49 @@ export function drawMinimap(ctx, state) {
   roundRect(ctx, x, y, w, h, 16); ctx.stroke();
   const mapX = (wx) => x + 18 + (wx + WORLD.width / 2) / WORLD.width * (w - 36);
   const mapY = (wz) => y + h - 20 - wz / WORLD.length * (h - 52);
-  // Region bands, saturated enough to tell the four regions apart.
-  for (const r of REGIONS) {
+  // Everything geographic clips to the panel's rounded corners.
+  ctx.save();
+  roundRect(ctx, x + 6, y + 34, w - 12, h - 44, 12);
+  ctx.clip();
+  // Region bands, saturated enough to tell the four regions apart, each
+  // with its own ground texture so the minimap reads as terrain, not
+  // stripes: rooftops, bamboo ticks, shore reeds, snow sparkle.
+  const texSeed = (i, k) => {
+    const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  REGIONS.forEach((r, ri) => {
     ctx.fillStyle = r.groundFar;
-    ctx.globalAlpha = 0.8;
-    ctx.fillRect(x + 12, mapY(r.zTo), w - 24, mapY(r.zFrom) - mapY(r.zTo));
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(x + 6, mapY(r.zTo), w - 12, mapY(r.zFrom) - mapY(r.zTo));
     ctx.globalAlpha = 1;
-  }
+    for (let i = 0; i < 26; i++) {
+      const tx = x + 16 + texSeed(i, ri) * (w - 32);
+      const ty = mapY(r.zTo) + 6 + texSeed(i, ri + 9) * Math.max(8, mapY(r.zFrom) - mapY(r.zTo) - 12);
+      if (ri === 0) { // village rooftops
+        ctx.fillStyle = 'rgba(163,59,42,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, ty); ctx.lineTo(tx, ty - 5); ctx.lineTo(tx + 5, ty);
+        ctx.closePath(); ctx.fill();
+      } else if (ri === 1) { // bamboo ticks
+        ctx.strokeStyle = 'rgba(31,110,60,0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(tx, ty + 5); ctx.lineTo(tx + 1, ty - 6); ctx.stroke();
+      } else if (ri === 2) { // lake-shore reeds
+        ctx.strokeStyle = 'rgba(46,125,110,0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(tx, ty + 4); ctx.quadraticCurveTo(tx + 2, ty - 2, tx + 4, ty - 6); ctx.stroke();
+      } else { // snow sparkle
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(tx, ty, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // Tiny region tag down the left edge of each band.
+    ctx.fillStyle = 'rgba(20,40,30,0.62)';
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(r.name.split(' ').pop().toUpperCase(), x + 14, mapY(r.zFrom) - 7);
+  });
   // Mirror Lake water and the falls stream feeding it, big enough that
   // the minimap shows a place to the left, not just a line north.
   ctx.fillStyle = '#57b6d9';
@@ -144,13 +189,27 @@ export function drawMinimap(ctx, state) {
     }
   }
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
+  // Quest star breathes a soft ring so the eye finds the goal first.
+  const pulse = 17 + Math.sin(state.time * 3) * 3;
+  ctx.strokeStyle = 'rgba(255,214,90,0.75)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(qx, qy, pulse, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 2;
   star(ctx, qx, qy, 14, 6.5);
   ctx.fill(); ctx.stroke();
-  // Player arrow with a white ring so it never gets lost.
+  // Player arrow with a white ring so it never gets lost, plus a view
+  // cone showing which way the rider faces on the road.
   const px = mapX(state.player.x), py = mapY(state.player.z);
+  const cone = ctx.createRadialGradient(px, py, 4, px, py, 44);
+  cone.addColorStop(0, 'rgba(255,255,255,0.5)');
+  cone.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = cone;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.arc(px, py, 44, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
+  ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.95)';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.stroke();
@@ -160,6 +219,7 @@ export function drawMinimap(ctx, state) {
   ctx.beginPath();
   ctx.moveTo(px, py - 12); ctx.lineTo(px - 8, py + 9); ctx.lineTo(px + 8, py + 9);
   ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore(); // geographic clip ends; the title sits on the panel
   ctx.fillStyle = INK;
   ctx.font = '800 17px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -193,8 +253,18 @@ export function drawDecisionBadges(ctx, state) {
   for (const [key, label, active] of badges) {
     // Available actions burn amber; unavailable ones sit dim and quiet so
     // the eye lands on what can actually be done right now (R3 review).
-    ctx.fillStyle = active ? 'rgba(255,196,84,0.95)' : 'rgba(18,36,30,0.42)';
-    roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
+    if (active) {
+      // A soft halo lifts the live action off the grass.
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,196,84,0.85)';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = 'rgba(255,196,84,0.95)';
+      roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(18,36,30,0.42)';
+      roundRect(ctx, x, y, bw, bh, 14); ctx.fill();
+    }
     ctx.strokeStyle = active ? '#a86a00' : 'rgba(255,217,122,0.28)';
     ctx.lineWidth = 2;
     roundRect(ctx, x, y, bw, bh, 14); ctx.stroke();

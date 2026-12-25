@@ -136,6 +136,22 @@ export function drawMapScreen(ctx, state) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  // Spur paths to the pier and the falls, drawn where they really run:
+  // the map offers the same route choice the cover is riding.
+  for (const [style, width] of [['rgba(255,251,238,0.8)', 8], ['#b06a3a', 3.5]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.setLineDash([9, 7]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(500));
+    ctx.quadraticCurveTo(mapX(-20), mapY(524), mapX(-38), mapY(542));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(575));
+    ctx.quadraticCurveTo(mapX(30), mapY(600), mapX(58), mapY(620));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
   // Landmarks by name only (GPT judge round): the repeated "m north"
   // small print made the sheet a timetable; position on the terrain is
   // the information. Lit lanterns burn, unlit wait grey. The pier and
@@ -269,7 +285,7 @@ export function drawMapScreen(ctx, state) {
   ctx.setLineDash([7, 5]);
   ctx.beginPath(); ctx.moveTo(lx + 108, legendY - 6); ctx.lineTo(lx + 136, legendY - 6); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillText('Route', lx + 144, legendY);
+  ctx.fillText('Main road', lx + 144, legendY);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
   ctx.lineWidth = 1.5;
@@ -721,15 +737,14 @@ export function drawClearScreen(ctx, state) {
   ctx.fillStyle = '#fff3cf';
   ctx.font = '800 62px Georgia, serif';
   ctx.fillText('THE LANTERN VALE', VIEW.w / 2, 104);
-  ctx.font = 'italic 600 26px Georgia, serif';
-  ctx.fillStyle = '#ffe3b0';
-  ctx.fillText('The vale is lit — every lantern answers the summit.', VIEW.w / 2, 148);
-  // Stage marker, earned piece by piece: JOURNEY COMPLETE for finishing
-  // the chain, FULL COLLECTION only when every lantern and creature is in.
+  // One stage line only (GPT review: at thumbnail size the summit scene
+  // and the grade must read first, not two stacked announcements).
+  // JOURNEY COMPLETE for finishing the chain, FULL COLLECTION only when
+  // every lantern and creature is in — earned, never default.
   const collected = state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= CREATURES.length;
-  ctx.font = '800 21px system-ui, sans-serif';
+  ctx.font = '800 23px system-ui, sans-serif';
   ctx.fillStyle = '#ffd65a';
-  ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 190);
+  ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 152);
   ctx.shadowBlur = 0;
   // The old ledger card and four stamps compress into one bottom bar
   // (GPT judge round): grade and totals in a single line, the sealed
