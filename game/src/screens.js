@@ -2,7 +2,7 @@
 // creature codex, and the settlement ledger when the summit lantern burns.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
 import { star } from './hud.js';
-import { WORLD, REGIONS, LANDMARKS, CREATURES, QUESTS } from './world.js';
+import { WORLD, REGIONS, LANDMARKS, CREATURES, QUESTS, LANTERN_TOTAL } from './world.js';
 
 function parchment(ctx) {
   const grad = ctx.createLinearGradient(0, 0, 0, VIEW.h);
@@ -102,11 +102,15 @@ export function drawMapScreen(ctx, state) {
   // distance-to-target; the map's is elevation — never the same unit
   // wearing two meanings, R3 review). Lit lanterns burn, unlit wait grey.
   ctx.font = '700 19px system-ui, sans-serif';
-  LANDMARKS.forEach((lm, i) => {
+  LANDMARKS.forEach((lm) => {
     const lx = mapX(lm.x), ly = mapY(lm.z);
-    if (i < state.lanternsLit) drawLanternGlow(ctx, lx, ly, 13);
+    const lit = lm.lanternQuestId !== null && state.litLanterns.includes(lm.lanternQuestId);
+    if (lm.lanternQuestId === null) {
+      ctx.fillStyle = 'rgba(74,50,8,0.8)';
+      ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (lit) drawLanternGlow(ctx, lx, ly, 13);
     else drawLanternDim(ctx, lx, ly, 13);
-    ctx.fillStyle = i < state.lanternsLit ? '#7a4d00' : '#8a9290';
+    ctx.fillStyle = lit ? '#7a4d00' : '#8a9290';
     ctx.beginPath(); ctx.arc(lx, ly, 3.5, 0, Math.PI * 2); ctx.fill();
     const east = lm.x > 30;
     ctx.textAlign = east ? 'right' : 'left';
@@ -158,8 +162,8 @@ export function drawMapScreen(ctx, state) {
   ctx.fillText('Journey Ledger', lx + 26, my + 48);
   ctx.font = '700 22px system-ui, sans-serif';
   const rows = [
-    `Quest progress ${state.quest.id} / 30`,
-    `Lanterns lit  ${state.lanternsLit} / 8`,
+    `Quests done   ${state.questsDone} / 30`,
+    `Lanterns lit  ${state.lanternsLit} / ${LANTERN_TOTAL}`,
     `Creatures met ${state.creaturesMet} / 12`,
     `Herbs carried ${state.herbs}`,
     `Oil in flask  ${state.oil}`,
@@ -231,7 +235,7 @@ export function drawCodexScreen(ctx, state) {
   CREATURES.forEach((c, i) => {
     const x = startX + (i % cols) * (cardW + gapX);
     const y = startY + Math.floor(i / cols) * (cardH + gapY);
-    const met = i < state.creaturesMet;
+    const met = state.metCreatures.includes(i);
     ctx.fillStyle = met ? 'rgba(255,251,238,0.95)' : 'rgba(232,220,190,0.8)';
     roundRect(ctx, x, y, cardW, cardH, 18); ctx.fill();
     ctx.strokeStyle = met ? '#b98a4a' : '#c4b28a';
@@ -534,7 +538,7 @@ export function drawClearScreen(ctx, state) {
     const ly = 640 - Math.sin(t * Math.PI) * 130 - t * 60;
     drawLanternGlow(ctx, lx, ly, 9 + (i % 3) * 3);
   }
-  drawLanternGlow(ctx, VIEW.w / 2, 300, 44);
+  drawLanternGlow(ctx, VIEW.w / 2, 362, 24);
   ctx.textAlign = 'center';
   // One formal name on every screen (R3 review): THE LANTERN VALE is the
   // game; "the vale is lit" is only this screen's subtitle.
@@ -544,11 +548,26 @@ export function drawClearScreen(ctx, state) {
   ctx.font = 'italic 600 26px Georgia, serif';
   ctx.fillStyle = '#ffe3b0';
   ctx.fillText('The vale is lit — every lantern answers the summit.', VIEW.w / 2, 196);
-  // Stage marker so the full-collection numbers read as the finished
-  // journey, not a contradiction with the mid-journey screens.
+  // Stage marker, earned piece by piece: JOURNEY COMPLETE for finishing
+  // the chain, FULL COLLECTION only when every lantern and creature is in.
+  const collected = state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= 12;
   ctx.font = '800 21px system-ui, sans-serif';
   ctx.fillStyle = '#ffd65a';
-  ctx.fillText('— JOURNEY COMPLETE · FULL COLLECTION —', VIEW.w / 2, 238);
+  ctx.fillText(collected ? '— JOURNEY COMPLETE · FULL COLLECTION —' : '— JOURNEY COMPLETE —', VIEW.w / 2, 238);
+  // Four region stamps: the journey's chapters, each sealed as crossed.
+  ctx.font = '800 17px system-ui, sans-serif';
+  REGIONS.forEach((r, i) => {
+    const sx = VIEW.w / 2 + (i - 1.5) * 232;
+    ctx.save();
+    ctx.translate(sx, 292);
+    ctx.rotate((i % 2 ? 1 : -1) * 0.045);
+    ctx.strokeStyle = 'rgba(255,214,90,0.9)';
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, -104, -24, 208, 48, 10); ctx.stroke();
+    ctx.fillStyle = '#ffe9b8';
+    ctx.fillText(`✓ ${r.name.toUpperCase()}`, 0, 7);
+    ctx.restore();
+  });
   // Settlement ledger card.
   const cardW = 640, cardH = 300, x = VIEW.w / 2 - cardW / 2, y = 400;
   ctx.fillStyle = 'rgba(253,246,223,0.96)';
@@ -557,7 +576,7 @@ export function drawClearScreen(ctx, state) {
   ctx.lineWidth = 3;
   roundRect(ctx, x, y, cardW, cardH, 22); ctx.stroke();
   // S is earned, not default: all quests, all lanterns, all creatures.
-  const full = state.questsDone >= 30 && state.lanternsLit >= 8 && state.creaturesMet >= 12;
+  const full = state.questsDone >= 30 && state.lanternsLit >= LANTERN_TOTAL && state.creaturesMet >= 12;
   const grade = full ? 'S' : state.questsDone >= 22 ? 'A' : 'B';
   ctx.fillStyle = '#a33b2a';
   ctx.font = '800 96px Georgia, serif';
@@ -575,7 +594,7 @@ export function drawClearScreen(ctx, state) {
   ctx.font = '700 26px system-ui, sans-serif';
   const rows = [
     ['Quests completed', `${state.questsDone} / 30`],
-    ['Lanterns lit', `${state.lanternsLit} / 8`],
+    ['Lanterns lit', `${state.lanternsLit} / ${LANTERN_TOTAL}`],
     ['Creatures met', `${state.creaturesMet} / 12`],
     ['Shadow beasts repelled', `${state.beastsRepelled}`],
     ['Days on the road', `${state.days}`],

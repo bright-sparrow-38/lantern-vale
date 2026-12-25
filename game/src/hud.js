@@ -1,7 +1,7 @@
 // Heads-up display: quest panel, compass, minimap, decision badges and the
 // content strip. Everything sits outside the hero's space, big and readable.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
-import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
+import { WORLD, REGIONS, LANDMARKS, LANTERN_TOTAL, regionAt } from './world.js';
 
 const INK = '#fff7e0';
 const PANEL = 'rgba(18,36,30,0.72)';
@@ -29,7 +29,7 @@ export function drawQuestPanel(ctx, state) {
   // The loop in one line: quests light lanterns, lanterns open the road.
   ctx.fillStyle = '#ffd97a';
   ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText(`Lanterns ${state.lanternsLit} / 8 · Creatures ${state.creaturesMet} / 12`, x + 74, y + 128);
+  ctx.fillText(`Lanterns ${state.lanternsLit} / ${LANTERN_TOTAL} · Creatures ${state.creaturesMet} / 12`, x + 74, y + 128);
   const barX = x + 74, barW = w - 98;
   ctx.fillStyle = 'rgba(255,247,224,0.25)';
   roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
@@ -101,10 +101,16 @@ export function drawMinimap(ctx, state) {
   ctx.setLineDash([]);
   // Landmark lanterns: the ones already lit burn, the rest wait grey —
   // the map shows the same world state as the road (R3 review).
-  LANDMARKS.forEach((lm, i) => {
-    if (i < state.lanternsLit) drawLanternGlow(ctx, mapX(lm.x), mapY(lm.z), 6);
-    else drawLanternDim(ctx, mapX(lm.x), mapY(lm.z), 6);
-  });
+  for (const lm of LANDMARKS) {
+    if (lm.lanternQuestId === null) {
+      ctx.fillStyle = 'rgba(74,50,8,0.75)';
+      ctx.beginPath(); ctx.arc(mapX(lm.x), mapY(lm.z), 3, 0, Math.PI * 2); ctx.fill();
+    } else if (state.litLanterns.includes(lm.lanternQuestId)) {
+      drawLanternGlow(ctx, mapX(lm.x), mapY(lm.z), 6);
+    } else {
+      drawLanternDim(ctx, mapX(lm.x), mapY(lm.z), 6);
+    }
+  }
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
@@ -177,8 +183,10 @@ export function drawStatusBar(ctx, state) {
   roundRect(ctx, x, y, 330, 54, 14); ctx.fill();
   ctx.textAlign = 'left';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillStyle = '#ff8f7a';
-  ctx.fillText('♥'.repeat(Math.max(0, state.hearts)) + '♡'.repeat(Math.max(0, 5 - state.hearts)), x + 18, y + 37);
+  // No fake hearts: the aura keeps beasts off, so the bar shows only real
+  // state — the day count and the supplies the loop actually spends.
+  ctx.fillStyle = '#ffd97a';
+  ctx.fillText(`Day ${state.days}`, x + 18, y + 37);
   drawLanternGlow(ctx, x + 196, y + 27, 11);
   ctx.fillStyle = INK;
   ctx.font = '700 21px system-ui, sans-serif';

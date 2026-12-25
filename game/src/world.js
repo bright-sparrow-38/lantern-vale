@@ -17,15 +17,18 @@ export function regionAt(z) {
 }
 
 // Landmarks pull the eye forward: each is a tall named structure on the route.
+// Six of them carry a great lantern, lit by exactly one light quest each;
+// lanternQuestId is that quest, so every screen derives lit state from the
+// same set of completed light quests (self-audit: one source of truth).
 export const LANDMARKS = [
-  { name: 'Village Gate', x: 0, z: 60, kind: 'gate', label: 'Lantern Village Gate' },
-  { name: 'Old Mill', x: -52, z: 150, kind: 'mill', label: 'Old Mill' },
-  { name: 'Bamboo Arch', x: 0, z: 265, kind: 'arch', label: 'Bamboo Arch' },
-  { name: 'Panda Rock', x: 58, z: 360, kind: 'rock', label: 'Panda Rock' },
-  { name: 'Lake Pier', x: -40, z: 540, kind: 'pier', label: 'Mirror Lake Pier' },
-  { name: 'Falls', x: 66, z: 625, kind: 'falls', label: 'Silver Falls' },
-  { name: 'Shrine Steps', x: 0, z: 725, kind: 'shrine', label: 'Shrine Steps' },
-  { name: 'Summit Lantern', x: 0, z: 868, kind: 'summit', label: 'Summit Lantern' },
+  { name: 'Village Gate', x: 0, z: 60, kind: 'gate', label: 'Lantern Village Gate', lanternQuestId: null },
+  { name: 'Old Mill', x: -52, z: 150, kind: 'mill', label: 'Old Mill', lanternQuestId: 3 },
+  { name: 'Bamboo Arch', x: 0, z: 265, kind: 'arch', label: 'Bamboo Arch', lanternQuestId: 24 },
+  { name: 'Panda Rock', x: 58, z: 360, kind: 'rock', label: 'Panda Rock', lanternQuestId: 9 },
+  { name: 'Lake Pier', x: -40, z: 540, kind: 'pier', label: 'Mirror Lake Pier', lanternQuestId: null },
+  { name: 'Falls', x: 66, z: 625, kind: 'falls', label: 'Silver Falls', lanternQuestId: 15 },
+  { name: 'Shrine Steps', x: 0, z: 725, kind: 'shrine', label: 'Shrine Steps', lanternQuestId: 20 },
+  { name: 'Summit Lantern', x: 0, z: 868, kind: 'summit', label: 'Summit Lantern', lanternQuestId: 29 },
 ];
 
 // Thirty quests, one chain up the valley: talk, gather, fight, deliver, light.
@@ -67,6 +70,11 @@ export const QUESTS = QUEST_DEFS.map((q, i) => ({
   region: regionAt(q[3]).name,
 }));
 
+// The great lanterns are exactly the light quests — six, not a number any
+// screen gets to invent. Totals everywhere derive from this list.
+export const LANTERN_QUESTS = QUESTS.filter((q) => q.kind === 'light');
+export const LANTERN_TOTAL = LANTERN_QUESTS.length;
+
 export const CREATURES = [
   { name: 'Glow Deer', region: 'Lantern Village', color: '#c98a4b', note: 'Your mount. Antlers hold two small lanterns.' },
   { name: 'Tea Sparrow', region: 'Lantern Village', color: '#e8b04b', note: 'Nests in the tea house eaves, steals sugar.' },
@@ -105,11 +113,17 @@ export function buildScatter() {
     if (Math.abs(x) < 13) x += x < 0 ? -16 : 16; // keep the route clear
     const region = regionAt(z);
     let kind = kinds[Math.floor(rand() * kinds.length)];
-    if (region.id === 'bamboo' && rand() < 0.65) kind = 'bamboo';
-    if (region.id === 'snow' && rand() < 0.6) kind = 'pine';
-    if (region.id === 'village' && Math.abs(x) < 70 && rand() < 0.4) kind = 'house';
-    if (region.id === 'lake' && x < -55 && rand() < 0.5) kind = 'reed';
+    // Each region owns its scatter so the four read apart before any label:
+    // houses and lantern posts in the village, a bamboo wall, reeds and
+    // shore houses at the lake, snow pines and bare rock on the ridge.
+    if (region.id === 'bamboo' && rand() < 0.82) kind = 'bamboo';
+    if (region.id === 'snow' && rand() < 0.78) kind = 'pine';
+    if (region.id === 'snow' && kind === 'flower') kind = 'rock';
+    if (region.id === 'village' && Math.abs(x) < 70 && rand() < 0.55) kind = 'house';
+    if (region.id === 'village' && kind === 'pine') kind = 'tree';
+    if (region.id === 'lake' && x < -40 && rand() < 0.65) kind = 'reed';
     if (region.id === 'lake' && x > 38 && rand() < 0.34) kind = 'house';
+    if (region.id === 'lake' && kind === 'bamboo') kind = 'tree';
     items.push({ kind, x, z, s: 0.8 + rand() * 0.7, tone: rand() });
   }
   // Lantern posts line the whole route, alternating sides.

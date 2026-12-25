@@ -11,7 +11,7 @@ lantern keeper, mounted on the glow deer whose antlers carry the light.
 Four regions — **Lantern Village**, **Bamboo Sea**, **Mirror Lake** and
 **Snow Ridge** — join along a single route to the Summit Lantern, and
 thirty quests chain the whole road: talk, gather, fight shadow beasts,
-deliver, and light the eight great lanterns.
+deliver, and light the six great lanterns.
 
 Entered in the make.fun bounty
 [Make the best open world game](https://make.fun/bounty/best-open-world-game-20261224-0000).

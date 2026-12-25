@@ -395,7 +395,7 @@ export function drawLandmark(ctx, cam, lm, state) {
   // A lit landmark lantern throws a visible ring of safe light on the
   // ground; unlit ones throw nothing. The core loop, readable at a glance:
   // light the lantern, the dark pulls back (R3 review, third round).
-  const lit = LANDMARKS.indexOf(lm) < state.lanternsLit;
+  const lit = lm.lanternQuestId !== null && state.litLanterns.includes(lm.lanternQuestId);
   if (lit) {
     const rr = Math.min(190, 30 * u);
     const ring = ctx.createRadialGradient(p.x, p.y, rr * 0.1, p.x, p.y, rr);
@@ -422,9 +422,12 @@ export function drawLandmark(ctx, cam, lm, state) {
     ctx.fillRect(p.x + w / 2 - w * 0.09, p.y - h, w * 0.09, h);
     ctx.fillRect(p.x - w * 0.62, p.y - h - w * 0.07, w * 1.24, w * 0.08);
     ctx.fillRect(p.x - w * 0.52, p.y - h + w * 0.16, w * 1.04, w * 0.055);
-    drawLanternGlow(ctx, p.x - w * 0.3, p.y - h + w * 0.3, w * 0.045);
-    drawLanternGlow(ctx, p.x + w * 0.3, p.y - h + w * 0.3, w * 0.045);
-    drawLanternGlow(ctx, p.x, p.y - h + w * 0.34, w * 0.055);
+    // The arch's great lantern burns only once its light quest is done;
+    // the village gate's paper lanterns are decoration and always lit.
+    const lamp = lm.kind === 'arch' && !lit ? drawLanternDim : drawLanternGlow;
+    lamp(ctx, p.x - w * 0.3, p.y - h + w * 0.3, w * 0.045);
+    lamp(ctx, p.x + w * 0.3, p.y - h + w * 0.3, w * 0.045);
+    lamp(ctx, p.x, p.y - h + w * 0.34, w * 0.055);
   } else if (lm.kind === 'mill') {
     const w = 18 * u, h = 22 * u;
     ctx.fillStyle = '#f7e3c2';
@@ -446,6 +449,7 @@ export function drawLandmark(ctx, cam, lm, state) {
       ctx.lineTo(p.x + Math.cos(a) * w * 0.62, p.y - h - w * 0.18 + Math.sin(a) * w * 0.62);
       ctx.stroke();
     }
+    (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x + w * 0.42, p.y - h * 0.55, Math.max(4, w * 0.09));
   } else if (lm.kind === 'falls') {
     const w = 24 * u, h = 44 * u;
     ctx.fillStyle = '#7d97a5';
@@ -466,7 +470,7 @@ export function drawLandmark(ctx, cam, lm, state) {
     mist.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = mist;
     ctx.fillRect(p.x - w * 0.55, p.y - h * 0.65, w * 1.1, w * 1.1);
-    drawLanternGlow(ctx, p.x + w * 0.34, p.y - h * 0.9, Math.max(4, w * 0.07));
+    (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x + w * 0.34, p.y - h * 0.9, Math.max(4, w * 0.07));
   } else if (lm.kind === 'shrine' || lm.kind === 'summit') {
     const w = (lm.kind === 'summit' ? 22 : 18) * u;
     const h = (lm.kind === 'summit' ? 30 : 20) * u;
@@ -482,7 +486,7 @@ export function drawLandmark(ctx, cam, lm, state) {
     ctx.lineTo(p.x, p.y - h * 0.98);
     ctx.lineTo(p.x + w * 0.48, p.y - h * 0.76);
     ctx.closePath(); ctx.fill();
-    drawLanternGlow(ctx, p.x, p.y - h * 0.6, w * (lm.kind === 'summit' ? 0.16 : 0.11));
+    (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x, p.y - h * 0.6, w * (lm.kind === 'summit' ? 0.16 : 0.11));
   } else if (lm.kind === 'pier') {
     const w = 26 * u;
     ctx.fillStyle = '#8a5a34';
@@ -500,6 +504,7 @@ export function drawLandmark(ctx, cam, lm, state) {
     const w = 7 * u * 3.4;
     ctx.beginPath(); ctx.arc(p.x - w * 0.14, p.y - w * 0.44, w * 0.07, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(p.x + w * 0.16, p.y - w * 0.44, w * 0.07, 0, Math.PI * 2); ctx.fill();
+    (lit ? drawLanternGlow : drawLanternDim)(ctx, p.x + w * 0.34, p.y - w * 0.62, Math.max(4, w * 0.06));
   }
   // Name plate with distance: the landmark pulls you forward by name.
   if (p.dz < 240) {
@@ -594,6 +599,20 @@ export function drawShadowBeast(ctx, cam, beast, state) {
     }
     ctx.fillStyle = 'rgba(24,24,44,0.4)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    // Amber chevrons point the way the light is driving it: away.
+    const away = beast.x >= state.player.x ? 1 : -1;
+    ctx.strokeStyle = 'rgba(255,196,84,0.95)';
+    ctx.lineWidth = Math.max(2.5, w * 0.045);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 2; i++) {
+      const cxp = p.x + away * w * (0.62 + i * 0.24);
+      const cyp = p.y - h * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(cxp - away * w * 0.11, cyp - h * 0.16);
+      ctx.lineTo(cxp + away * w * 0.05, cyp);
+      ctx.lineTo(cxp - away * w * 0.11, cyp + h * 0.16);
+      ctx.stroke();
+    }
   }
   shadowEllipse(ctx, p, w * 0.52);
   ctx.fillStyle = '#33334f';

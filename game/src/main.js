@@ -1,6 +1,6 @@
 // Lantern Vale: ride the glow deer up one valley route, quest by quest,
 // lighting every lantern from the village gate to the summit.
-import { WORLD, QUESTS, CREATURES, buildScatter, buildGatherNodes, dailySeed, seededRandom } from './world.js';
+import { WORLD, QUESTS, CREATURES, LANTERN_QUESTS, LANTERN_TOTAL, buildScatter, buildGatherNodes, dailySeed, seededRandom } from './world.js';
 import {
   VIEW, drawSky, drawBackdrop, drawGround, drawScatter, drawLandmark,
   drawQuestMarker, drawGatherNode, drawShadowBeast, drawCreature,
@@ -34,12 +34,21 @@ function makeState() {
   const beasts = QUESTS.filter((q) => q.kind === 'fight').map((q) => ({
     x: q.x, z: q.z, hp: 3, maxHp: 3, questId: q.id, homeX: q.x, homeZ: q.z,
   }));
-  const creatures = CREATURES.map((c, i) => ({
-    ...c,
-    x: (rand() * 2 - 1) * 80,
-    z: 60 + i * 68 + rand() * 30,
-    phase: rand() * Math.PI * 2,
-  }));
+  // Creatures live in the region the codex claims for them.
+  const regionZ = {
+    'Lantern Village': [40, 220], 'Bamboo Sea': [262, 458],
+    'Mirror Lake': [502, 678], 'Snow Ridge': [722, 878],
+  };
+  const creatures = CREATURES.map((c, i) => {
+    const [zLo, zHi] = regionZ[c.region];
+    const slot = i % 3;
+    return {
+      ...c,
+      x: (rand() * 2 - 1) * 80,
+      z: zLo + (zHi - zLo) * (slot + 0.5) / 3 + (rand() - 0.5) * 24,
+      phase: rand() * Math.PI * 2,
+    };
+  });
   return {
     time: 0,
     dayT: 0.38,
@@ -50,10 +59,13 @@ function makeState() {
     questIndex: 0,
     quest: QUESTS[0],
     questsDone: 0,
+    // Single source of truth: sets of ids. Counts below are derived from
+    // these and refreshed by syncCounts, never edited on their own.
+    litLanterns: [],
+    metCreatures: [0], // the glow deer is met from the first ride
     lanternsLit: 0,
     creaturesMet: 1,
     beastsRepelled: 0,
-    hearts: 5,
     oil: 2,
     herbs: 0,
     gatherCount: 0,
@@ -80,46 +92,85 @@ const keys = new Set();
 const SAVE_KEY = 'lantern-vale-save-v1';
 const shotMode = new URLSearchParams(location.search).has('shot');
 
+function syncCounts() {
+  state.lanternsLit = state.litLanterns.length;
+  state.creaturesMet = state.metCreatures.length;
+}
+
 function saveGame() {
   if (shotMode) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
+      v: 2,
       player: state.player,
       questIndex: state.questIndex,
       questsDone: state.questsDone,
-      lanternsLit: state.lanternsLit,
-      creaturesMet: state.creaturesMet,
+      litLanterns: state.litLanterns,
+      metCreatures: state.metCreatures,
       beastsRepelled: state.beastsRepelled,
       herbs: state.herbs,
       oil: state.oil,
-      hearts: state.hearts,
       days: state.days,
+      gatherCount: state.gatherCount,
       nodesTaken: state.nodes.map((n) => n.taken),
       beasts: state.beasts.map((b) => ({ x: b.x, z: b.z, hp: b.hp })),
     }));
   } catch { /* storage unavailable: the ride still goes on */ }
 }
 
+// Validate into a clean copy first and apply atomically: a damaged or old
+// save can never leave half-applied progress behind (self-audit P0).
 function loadGame() {
   if (shotMode) return;
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return;
     const s = JSON.parse(raw);
-    state.player = s.player;
-    state.camX = s.player.x * 0.82;
-    state.questIndex = Math.min(s.questIndex, QUESTS.length);
-    state.quest = QUESTS[Math.min(state.questIndex, QUESTS.length - 1)];
-    state.questsDone = s.questsDone;
-    state.lanternsLit = s.lanternsLit;
-    state.creaturesMet = s.creaturesMet;
-    state.beastsRepelled = s.beastsRepelled;
-    state.herbs = s.herbs;
-    state.oil = s.oil;
-    state.hearts = s.hearts;
-    state.days = s.days;
-    s.nodesTaken.forEach((taken, i) => { if (state.nodes[i]) state.nodes[i].taken = taken; });
-    s.beasts.forEach((b, i) => { if (state.beasts[i]) Object.assign(state.beasts[i], b); });
+    const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt);
+    const int = (v, lo, hi, dflt) => Math.round(num(v, lo, hi, dflt));
+    const clean = {
+      player: {
+        x: num(s.player?.x, -WORLD.width / 2 + 8, WORLD.width / 2 - 8, 0),
+        z: num(s.player?.z, 6, WORLD.length - 8, 24),
+      },
+      questIndex: int(s.questIndex, 0, QUESTS.length, 0),
+      questsDone: int(s.questsDone, 0, QUESTS.length, 0),
+      beastsRepelled: int(s.beastsRepelled, 0, 6, 0),
+      herbs: int(s.herbs, 0, 999, 0),
+      oil: int(s.oil, 0, 999, 2),
+      days: int(s.days, 1, 9999, 1),
+      gatherCount: int(s.gatherCount, 0, 2, 0),
+    };
+    // v2 saves carry id sets; v1 carried bare counts. A v1 lantern count
+    // reconstructs exactly (light quests complete in chain order); a v1
+    // creature count maps to the first N codex entries, the best possible.
+    const lightIds = LANTERN_QUESTS.map((q) => q.id);
+    clean.litLanterns = Array.isArray(s.litLanterns)
+      ? [...new Set(s.litLanterns.filter((id) => lightIds.includes(id)))]
+      : lightIds.slice(0, int(s.lanternsLit, 0, LANTERN_TOTAL, 0));
+    clean.metCreatures = Array.isArray(s.metCreatures)
+      ? [...new Set(s.metCreatures.filter((i) => Number.isInteger(i) && i >= 0 && i < CREATURES.length))]
+      : Array.from({ length: int(s.creaturesMet, 1, CREATURES.length, 1) }, (_, i) => i);
+    if (!clean.metCreatures.includes(0)) clean.metCreatures.push(0);
+    const nodesTaken = Array.isArray(s.nodesTaken) ? s.nodesTaken : [];
+    const beasts = Array.isArray(s.beasts) ? s.beasts : [];
+    Object.assign(state, clean);
+    state.camX = clean.player.x * 0.82;
+    state.quest = QUESTS[Math.min(clean.questIndex, QUESTS.length - 1)];
+    syncCounts();
+    nodesTaken.forEach((taken, i) => {
+      if (state.nodes[i]) {
+        state.nodes[i].taken = taken === true;
+        state.nodes[i].regrowAt = state.time + 75;
+      }
+    });
+    beasts.forEach((b, i) => {
+      if (state.beasts[i] && b) {
+        state.beasts[i].x = num(b.x, -WORLD.width / 2, WORLD.width / 2, state.beasts[i].x);
+        state.beasts[i].z = num(b.z, 0, WORLD.length, state.beasts[i].z);
+        state.beasts[i].hp = int(b.hp, 0, 3, 3);
+      }
+    });
     if (state.questIndex >= QUESTS.length) state.screen = 'clear';
   } catch { /* a broken save never blocks a fresh ride */ }
 }
@@ -135,10 +186,11 @@ function toast(text) {
 
 function completeQuest() {
   const q = state.quest;
-  state.questsDone++;
+  state.questsDone = Math.min(QUESTS.length, state.questsDone + 1);
   if (q.kind === 'light') {
-    state.lanternsLit++;
-    toast(`Lantern lit — ${state.lanternsLit} of 8 burn bright`);
+    if (!state.litLanterns.includes(q.id)) state.litLanterns.push(q.id);
+    syncCounts();
+    toast(`Lantern lit — ${state.lanternsLit} of ${LANTERN_TOTAL} burn bright`);
   } else {
     toast(`Quest complete: ${q.title}`);
   }
@@ -171,14 +223,15 @@ function gather() {
   const node = state.nodes.find((n) => !n.taken && distTo(n.x, n.z) < 24);
   if (!node) return;
   node.taken = true;
+  node.regrowAt = state.time + 75; // herbs regrow: gathering can never soft-lock a quest
   state.herbs++;
-  saveGame();
   toast(`Gathered ${node.name} · herbs ${state.herbs}`);
   if (state.quest.kind === 'gather') {
     state.gatherCount++;
     if (state.gatherCount >= 3) completeQuest();
     else toast(`${state.quest.title} — ${state.gatherCount} / 3`);
   }
+  saveGame(); // after the count moves, so a reload resumes mid-quest exactly
 }
 
 function fight() {
@@ -201,6 +254,7 @@ function craft() {
   if (state.herbs >= 2) {
     state.herbs -= 2;
     state.oil++;
+    saveGame();
     toast(`Pressed herb oil · flask ${state.oil}`);
   } else {
     toast('Crafting oil takes 2 herbs');
@@ -253,7 +307,9 @@ function update(dt) {
   for (const beast of state.beasts) {
     if (beast.hp <= 0) { beast.recoiling = false; continue; }
     const d = Math.max(0.001, distTo(beast.x, beast.z));
-    if (d < AURA) {
+    // Hysteresis: once driven out, it stays out past the ring instead of
+    // flickering on the boundary.
+    if (d < AURA || (beast.recoiling && d < AURA + 6)) {
       beast.recoiling = true;
       // Dead-centre overlap has no push direction; shove it north out of
       // the light instead of leaving it stuck inside the aura.
@@ -264,17 +320,28 @@ function update(dt) {
       }
     } else {
       beast.recoiling = false;
-      if (d < 70) {
+      const homeD = Math.hypot(beast.x - beast.homeX, beast.z - beast.homeZ);
+      if (d < 70 && homeD < 95) {
         beast.x += (state.player.x - beast.x) / d * 7 * dt;
         beast.z += (state.player.z - beast.z) / d * 7 * dt;
+      } else if (homeD > 8) {
+        // Leashed to its haunt: a beast dragged off drifts home instead of
+        // camping the road forever (self-audit).
+        beast.x += (beast.homeX - beast.x) / homeD * 6 * dt;
+        beast.z += (beast.homeZ - beast.z) / homeD * 6 * dt;
       }
     }
   }
-  // Creatures wander; meeting one fills the codex.
+  // Gather nodes regrow so pre-gathering can never starve a later quest.
+  for (const node of state.nodes) {
+    if (node.taken && state.time >= (node.regrowAt || 0)) node.taken = false;
+  }
+  // Creatures wander; meeting one fills its own codex card, and only its own.
   state.creatures.forEach((c, i) => {
     c.x += Math.sin(state.time * 0.4 + c.phase) * 3.2 * dt;
-    if (distTo(c.x, c.z) < 30 && i + 1 > state.creaturesMet) {
-      state.creaturesMet = i + 1;
+    if (distTo(c.x, c.z) < 30 && !state.metCreatures.includes(i)) {
+      state.metCreatures.push(i);
+      syncCounts();
       saveGame();
       toast(`Met the ${c.name} — codex ${state.creaturesMet} / 12`);
     }
@@ -328,20 +395,25 @@ function draw() {
 }
 
 // Deterministic scenes for the entry screenshots: ?shot=play|map|codex|clear
-// One save across play/map/codex (R3 review): quest 14 of 30 in progress,
-// lanterns 3/8, creatures met 9/12 everywhere; only the clear screen is
-// the finished journey, and it says so on its face.
+// One save across play/map/codex, and a truthful one (self-audit): quest 14
+// of 30 in progress means 13 done, of which the light quests are #3 and #9,
+// so lanterns read 2/6 and creatures 9/12 on every screen; only the clear
+// screen is the finished journey, and it says so on its face.
 function applyShot(name) {
   state.time = 12.5;
   state.dayT = 0.42;
-  if (name === 'play') {
-    state.player = { x: 2, z: 492 };
-    state.camX = 2 * 0.82;
+  const midJourney = () => {
     state.questIndex = 13;
     state.quest = QUESTS[13];
     state.questsDone = 13;
-    state.lanternsLit = 3;
-    state.creaturesMet = 9;
+    state.litLanterns = [3, 9];
+    state.metCreatures = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    syncCounts();
+  };
+  if (name === 'play') {
+    state.player = { x: 2, z: 492 };
+    state.camX = 2 * 0.82;
+    midJourney();
     state.herbs = 4;
     state.oil = 3;
     state.moving = true;
@@ -365,21 +437,18 @@ function applyShot(name) {
   } else if (name === 'map') {
     state.screen = 'map';
     state.player = { x: 2, z: 492 };
-    state.questIndex = 13;
-    state.quest = QUESTS[13];
-    state.questsDone = 13;
-    state.lanternsLit = 3;
-    state.creaturesMet = 9;
+    midJourney();
     state.herbs = 4;
     state.oil = 3;
   } else if (name === 'codex') {
     state.screen = 'codex';
-    state.creaturesMet = 9;
+    midJourney();
   } else if (name === 'clear') {
     state.screen = 'clear';
     state.questsDone = 30;
-    state.lanternsLit = 8;
-    state.creaturesMet = 12;
+    state.litLanterns = LANTERN_QUESTS.map((q) => q.id);
+    state.metCreatures = CREATURES.map((_, i) => i);
+    syncCounts();
     state.beastsRepelled = 6;
     state.days = 3;
   }
