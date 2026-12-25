@@ -3,7 +3,9 @@
 // post and creature is projected by depth so the route reads at a glance.
 import { WORLD, REGIONS, LANDMARKS, regionAt } from './world.js';
 
-export const VIEW = { w: 1280, h: 800, horizon: 336, focal: 920, camH: 7.5 };
+// Camera pulled back and horizon lifted (R3 review): more valley, more
+// horizon layers, hero no longer fills the frame.
+export const VIEW = { w: 1280, h: 800, horizon: 314, focal: 850, camH: 8.6 };
 
 export function project(cam, x, z) {
   const dz = z - cam.z;
@@ -67,6 +69,33 @@ function puff(ctx, x, y, r) {
 // Slight parallax against camera x sells the depth.
 export function drawBackdrop(ctx, cam) {
   const px = -cam.x * 0.55;
+  // Farthest range, washed pale by distance, behind everything.
+  ctx.fillStyle = '#a8c8e4';
+  ctx.beginPath();
+  ctx.moveTo(-40, VIEW.horizon + 8);
+  const farPeaks = [[-40, 268], [120, 168], [260, 238], [400, 132], [540, 216], [680, 104], [820, 202], [960, 126], [1100, 224], [1230, 156], [1340, 232]];
+  for (const [x, y] of farPeaks) ctx.lineTo(x + px * 0.22, y);
+  ctx.lineTo(VIEW.w + 40, VIEW.horizon + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  for (const [x, y] of [[400, 132], [680, 104], [960, 126]]) {
+    ctx.beginPath();
+    ctx.moveTo(x + px * 0.22 - 30, y + 38);
+    ctx.lineTo(x + px * 0.22, y);
+    ctx.lineTo(x + px * 0.22 + 32, y + 40);
+    ctx.lineTo(x + px * 0.22 + 8, y + 28);
+    ctx.lineTo(x + px * 0.22 - 12, y + 34);
+    ctx.closePath(); ctx.fill();
+  }
+  // The Summit Lantern burns on the horizon: the far goal, always visible,
+  // its beam tying the road's vanishing point to the end of the journey.
+  const summitX = VIEW.w / 2 + px * 0.3;
+  const beam = ctx.createLinearGradient(0, 128, 0, VIEW.horizon);
+  beam.addColorStop(0, 'rgba(255,214,90,0)');
+  beam.addColorStop(1, 'rgba(255,214,90,0.4)');
+  ctx.fillStyle = beam;
+  ctx.fillRect(summitX - 5, 128, 10, VIEW.horizon - 128);
+  drawLanternGlow(ctx, summitX, 188, 17);
   // Far snow range across the whole horizon.
   ctx.fillStyle = '#5f96c9';
   ctx.beginPath();
@@ -124,6 +153,26 @@ export function drawGround(ctx, cam) {
     ctx.moveTo(fl.x, fl.y); ctx.lineTo(fr.x, fr.y);
     ctx.lineTo(nr.x, nr.y); ctx.lineTo(nl.x, nl.y);
     ctx.closePath(); ctx.fill();
+    // Packed-earth edges so the route reads as a road, not a pale smear,
+    // plus worn centre stones marching to the vanishing point.
+    ctx.fillStyle = mixColor('#c8a468', '#d8d2b2', fog * 0.7);
+    for (const side of [-1, 1]) {
+      const el = project(cam, side * half, z), er = project(cam, side * (half - 1.1), z);
+      const efl = project(cam, side * half, z + step), efr = project(cam, side * (half - 1.1), z + step);
+      ctx.beginPath();
+      ctx.moveTo(efl.x, efl.y); ctx.lineTo(efr.x, efr.y);
+      ctx.lineTo(er.x, er.y); ctx.lineTo(el.x, el.y);
+      ctx.closePath(); ctx.fill();
+    }
+    if (Math.floor(z / step) % 2 === 0) {
+      const c = project(cam, 0, z + step / 2);
+      if (c) {
+        ctx.fillStyle = mixColor('#d9bc82', '#e2dec4', fog * 0.7);
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, Math.max(1, 1.5 * c.scale), Math.max(0.6, 0.5 * c.scale), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // Mirror Lake water on the west side of its region.
     if (region.id === 'lake') {
       const wl = project(cam, -150, z), wr = project(cam, -29, z);
@@ -341,7 +390,7 @@ export function drawLandmark(ctx, cam, lm, state) {
       ctx.stroke();
     }
   } else if (lm.kind === 'falls') {
-    const w = 20 * u, h = 34 * u;
+    const w = 24 * u, h = 44 * u;
     ctx.fillStyle = '#7d97a5';
     ctx.beginPath();
     ctx.moveTo(p.x - w * 0.8, p.y); ctx.lineTo(p.x - w * 0.4, p.y - h);
@@ -354,6 +403,13 @@ export function drawLandmark(ctx, cam, lm, state) {
     ctx.fillRect(p.x - w * 0.16, p.y - h * 0.94, w * 0.32, h * 0.94);
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.42, w * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+    // Mist plume and a lantern at the lip: the falls read from far off.
+    const mist = ctx.createRadialGradient(p.x, p.y - h * 0.1, 2, p.x, p.y - h * 0.1, w * 0.55);
+    mist.addColorStop(0, 'rgba(255,255,255,0.55)');
+    mist.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(p.x - w * 0.55, p.y - h * 0.65, w * 1.1, w * 1.1);
+    drawLanternGlow(ctx, p.x + w * 0.34, p.y - h * 0.9, Math.max(4, w * 0.07));
   } else if (lm.kind === 'shrine' || lm.kind === 'summit') {
     const w = (lm.kind === 'summit' ? 22 : 18) * u;
     const h = (lm.kind === 'summit' ? 30 : 20) * u;
@@ -393,8 +449,8 @@ export function drawLandmark(ctx, cam, lm, state) {
     const label = `${lm.label} · ${Math.round(p.dz)}m`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
-    const ly = p.y - 30 * u - 26;
-    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 340 - tw / 2, p.x));
+    const ly = p.y - 34 * u - 30;
+    const lx = Math.max(tw / 2 + 16, Math.min(VIEW.w - 392 - tw / 2, p.x));
     ctx.fillStyle = 'rgba(20,34,28,0.62)';
     roundRect(ctx, lx - tw / 2 - 10, ly - 20, tw + 20, 28, 14);
     ctx.fill();
@@ -521,9 +577,14 @@ export function drawCreature(ctx, cam, c, state) {
   for (const dx of [-0.3, 0.28]) ctx.fillRect(p.x + dx * w - w * 0.04, p.y - w * 0.26, w * 0.08, w * 0.26);
 }
 
-// The hero from behind, riding the glow deer: the big foreground subject.
-// Drawn at fixed screen size so it never shrinks, bobbing with the gait.
+// The hero from behind, riding the glow deer: the foreground subject, set
+// left of centre at pulled-back scale (R3 review) so the road, the quest
+// pillar and the horizon stay visible past the rider's shoulder.
 export function drawHero(ctx, state) {
+  ctx.save();
+  ctx.translate(548, VIEW.h);
+  ctx.scale(0.73, 0.73);
+  ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
   const baseY = VIEW.h + 26;
   const bob = state.moving ? Math.abs(Math.sin(state.time * 7)) * 10 : Math.sin(state.time * 1.8) * 3;
@@ -533,9 +594,9 @@ export function drawHero(ctx, state) {
   ctx.beginPath(); ctx.ellipse(cx, VIEW.h - 18, 190, 30, 0, 0, Math.PI * 2); ctx.fill();
   // Deer hindquarters and back, warm chestnut with cream spots.
   const body = ctx.createLinearGradient(cx - 150, y - 300, cx + 150, y);
-  body.addColorStop(0, '#d99a58');
-  body.addColorStop(0.55, '#c07f3e');
-  body.addColorStop(1, '#9a6230');
+  body.addColorStop(0, '#c98a4b');
+  body.addColorStop(0.55, '#b57a3e');
+  body.addColorStop(1, '#8a5a2c');
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.ellipse(cx, y - 118, 172, 132, 0, 0, Math.PI * 2);
@@ -545,7 +606,7 @@ export function drawHero(ctx, state) {
   ctx.beginPath(); ctx.ellipse(cx - 148, y - 92, 52, 84, 0.25, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(cx + 148, y - 92, 52, 84, -0.25, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,240,210,0.75)';
-  for (const [dx, dy, r] of [[-82, -180, 13], [-46, -118, 10], [64, -196, 12], [96, -128, 9], [18, -86, 8], [-104, -96, 8]]) {
+  for (const [dx, dy, r] of [[-82, -180, 13], [-46, -118, 10], [64, -196, 12], [96, -128, 9], [18, -86, 8], [-104, -96, 8], [-138, -150, 11], [-122, -70, 9], [132, -160, 10]]) {
     ctx.beginPath(); ctx.ellipse(cx + dx, y + dy, r, r * 0.72, 0.4, 0, Math.PI * 2); ctx.fill();
   }
   // Tail, cream underside.
@@ -672,6 +733,7 @@ export function drawHero(ctx, state) {
   for (let i = -3; i <= 3; i++) {
     ctx.beginPath(); ctx.arc(cx + i * 26, y - 146, 6, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.restore();
 }
 
 // Foreground framing: soft grass blades and flowers at the bottom corners,

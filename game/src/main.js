@@ -211,7 +211,7 @@ function update(dt) {
 }
 
 function drawWorld() {
-  const cam = { x: state.player.x * 0.82, z: state.player.z - 16 };
+  const cam = { x: state.player.x * 0.82, z: state.player.z - 24 };
   drawSky(ctx, state);
   drawBackdrop(ctx, cam);
   drawGround(ctx, cam);
@@ -254,7 +254,7 @@ function applyShot(name) {
   state.time = 12.5;
   state.dayT = 0.42;
   if (name === 'play') {
-    state.player = { x: 12, z: 492 };
+    state.player = { x: 2, z: 492 };
     state.questIndex = 13;
     state.quest = QUESTS[13];
     state.questsDone = 13;

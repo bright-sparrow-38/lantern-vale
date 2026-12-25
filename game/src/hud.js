@@ -8,7 +8,7 @@ const PANEL = 'rgba(18,36,30,0.72)';
 
 export function drawQuestPanel(ctx, state) {
   const quest = state.quest;
-  const x = 26, y = 24, w = 398, h = 118;
+  const x = 26, y = 24, w = 414, h = 142;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
@@ -26,6 +26,15 @@ export function drawQuestPanel(ctx, state) {
   ctx.fillStyle = '#bfe3c8';
   ctx.font = '600 19px system-ui, sans-serif';
   ctx.fillText(`Follow the light pillar · ${dist}m north`, x + 74, y + 104);
+  // The loop in one line: quests light lanterns, lanterns open the road.
+  ctx.fillStyle = '#ffd97a';
+  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.fillText(`Lanterns ${state.lanternsLit} / 8 · Creatures ${state.creaturesMet} / 12`, x + 74, y + 128);
+  const barX = x + 74, barW = w - 98;
+  ctx.fillStyle = 'rgba(255,247,224,0.25)';
+  roundRect(ctx, barX, y + 134, barW, 5, 2.5); ctx.fill();
+  ctx.fillStyle = '#ffd65a';
+  roundRect(ctx, barX, y + 134, barW * state.questsDone / 30, 5, 2.5); ctx.fill();
 }
 
 export function drawCompass(ctx, state) {
@@ -56,53 +65,66 @@ export function drawCompass(ctx, state) {
 }
 
 export function drawMinimap(ctx, state) {
-  const w = 196, h = 252, x = VIEW.w - w - 26, y = 24;
+  // Enlarged (R3 review): route, landmarks and the quest star must stay
+  // readable at thumbnail size.
+  const w = 240, h = 308, x = VIEW.w - w - 24, y = 22;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
   ctx.lineWidth = 2;
   roundRect(ctx, x, y, w, h, 16); ctx.stroke();
-  const mapX = (wx) => x + 16 + (wx + WORLD.width / 2) / WORLD.width * (w - 32);
-  const mapY = (wz) => y + h - 18 - wz / WORLD.length * (h - 44);
-  // Region bands.
+  const mapX = (wx) => x + 18 + (wx + WORLD.width / 2) / WORLD.width * (w - 36);
+  const mapY = (wz) => y + h - 20 - wz / WORLD.length * (h - 52);
+  // Region bands, saturated enough to tell the four regions apart.
   for (const r of REGIONS) {
     ctx.fillStyle = r.groundFar;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.8;
     ctx.fillRect(x + 12, mapY(r.zTo), w - 24, mapY(r.zFrom) - mapY(r.zTo));
     ctx.globalAlpha = 1;
   }
-  // The route, dashed, village to summit.
-  ctx.strokeStyle = '#a86a2a';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([6, 5]);
+  // Mirror Lake water so the map matches the world at a glance.
+  ctx.fillStyle = '#57b6d9';
   ctx.beginPath();
-  ctx.moveTo(mapX(0), mapY(10));
-  ctx.quadraticCurveTo(mapX(-24), mapY(320), mapX(8), mapY(560));
-  ctx.quadraticCurveTo(mapX(20), mapY(730), mapX(0), mapY(880));
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // Landmarks and quest star.
-  ctx.fillStyle = '#7a4d00';
-  for (const lm of LANDMARKS) {
-    ctx.beginPath(); ctx.arc(mapX(lm.x), mapY(lm.z), 4, 0, Math.PI * 2); ctx.fill();
+  ctx.ellipse(mapX(-72), mapY(592), 34, 20, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  // The route: white casing under a bold dashed line, village to summit.
+  for (const [style, width] of [['rgba(255,251,238,0.9)', 7], ['#a33b2a', 3.6]]) {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(mapX(0), mapY(10));
+    ctx.quadraticCurveTo(mapX(-24), mapY(320), mapX(8), mapY(560));
+    ctx.quadraticCurveTo(mapX(20), mapY(730), mapX(0), mapY(880));
+    ctx.stroke();
   }
+  ctx.setLineDash([]);
+  // Landmarks as lit lanterns, quest star on top.
+  for (const lm of LANDMARKS) drawLanternGlow(ctx, mapX(lm.x), mapY(lm.z), 6);
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   ctx.fillStyle = '#ffd65a';
   ctx.strokeStyle = '#a86a00';
-  ctx.lineWidth = 1.5;
-  star(ctx, qx, qy, 11, 5);
+  ctx.lineWidth = 2;
+  star(ctx, qx, qy, 14, 6.5);
   ctx.fill(); ctx.stroke();
-  // Player arrow.
+  // Player arrow with a white ring so it never gets lost.
   const px = mapX(state.player.x), py = mapY(state.player.z);
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#1d5f66';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(px, py - 11); ctx.lineTo(px - 7, py + 8); ctx.lineTo(px + 7, py + 8);
+  ctx.moveTo(px, py - 12); ctx.lineTo(px - 8, py + 9); ctx.lineTo(px + 8, py + 9);
   ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.font = '800 17px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('VALE MAP · M', x + w / 2, y + 22);
+  ctx.fillText('VALE MAP · M', x + w / 2, y + 24);
+  ctx.fillStyle = '#ffd65a';
+  ctx.font = '800 15px system-ui, sans-serif';
+  ctx.fillText('N ↑', x + w - 40, y + 24);
 }
 
 export function star(ctx, x, y, rOuter, rInner) {
