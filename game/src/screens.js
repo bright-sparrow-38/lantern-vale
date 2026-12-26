@@ -32,8 +32,9 @@ export function drawMapScreen(ctx, state) {
   const mx = 40, my = 100, mw = 1200, mh = 572;
   const mapX = (wx) => mx + (wx + WORLD.width / 2) / WORLD.width * mw;
   const mapY = (wz) => my + mh - wz / WORLD.length * mh;
+  const washes = { village: '#ebdbad', bamboo: '#afd19a', lake: '#c7dfbc', snow: '#e0edf3' };
   for (const r of REGIONS) {
-    ctx.fillStyle = r.groundFar;
+    ctx.fillStyle = washes[r.id];
     ctx.fillRect(mx, mapY(r.zTo), mw, mapY(r.zFrom) - mapY(r.zTo));
   }
   // Walkable ground texture: contour shading and grass tufts across
@@ -52,6 +53,32 @@ export function drawMapScreen(ctx, state) {
   ctx.beginPath();
   ctx.ellipse(mapX(-78), mapY(588), 215, 66, 0.16, 0, Math.PI * 2);
   ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
+  for (const item of state.scatter) {
+    const x = mapX(item.x), y = mapY(item.z), size = item.s;
+    ctx.beginPath();
+    if (item.kind === 'house') {
+      ctx.fillStyle = '#f4e1b6'; ctx.fillRect(x - 6 * size, y - 5 * size, 12 * size, 7 * size);
+      ctx.fillStyle = '#b77658';
+      ctx.moveTo(x - 9 * size, y - 4 * size); ctx.lineTo(x, y - 12 * size); ctx.lineTo(x + 9 * size, y - 4 * size);
+    } else if (item.kind === 'pine') {
+      ctx.fillStyle = '#789c9f';
+      for (const tier of [0, 6]) {
+        ctx.moveTo(x - 6 * size, y - tier); ctx.lineTo(x, y - tier - 12 * size); ctx.lineTo(x + 6 * size, y - tier); ctx.closePath();
+      }
+    } else if (item.kind === 'bamboo' || item.kind === 'reed') {
+      const reed = item.kind === 'reed';
+      ctx.strokeStyle = reed ? '#7b9e70' : '#62946a'; ctx.lineWidth = 1.8 * size;
+      for (const stalk of [-1, 0, 1]) {
+        ctx.moveTo(x + stalk * 3, y);
+        ctx.lineTo(x + stalk * 6 + 2, y - (reed ? 8 : 14) * size + Math.abs(stalk) * 4);
+      }
+      ctx.stroke(); continue;
+    } else continue;
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.fillStyle = '#6fc3e2';
   ctx.beginPath();
   ctx.ellipse(mapX(-78), mapY(588), 200, 58, 0.16, 0, Math.PI * 2);
@@ -99,31 +126,6 @@ export function drawMapScreen(ctx, state) {
     ctx.moveTo(px - 52, my + 66); ctx.lineTo(px, my + 6); ctx.lineTo(px + 52, my + 66);
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
-  // Region texture: bamboo stalks, village roofs, snow pines, so each band
-  // reads as a different place before a single label is read.
-  ctx.strokeStyle = 'rgba(46,125,79,0.26)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 44; i++) {
-    const bx = mx + 36 + (i * 53) % (mw - 72);
-    const by = mapY(258 + (i * 37) % 200);
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 3, by - 26); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(181,80,47,0.3)';
-  for (let i = 0; i < 16; i++) {
-    const hx = mx + 44 + (i * 83) % (mw - 88);
-    const hy = mapY(36 + (i * 29) % 180);
-    ctx.beginPath();
-    ctx.moveTo(hx - 11, hy); ctx.lineTo(hx, hy - 10); ctx.lineTo(hx + 11, hy);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(46,110,94,0.32)';
-  for (let i = 0; i < 30; i++) {
-    const tx2 = mx + 40 + (i * 67) % (mw - 80);
-    const ty2 = mapY(716 + (i * 23) % 150);
-    ctx.beginPath();
-    ctx.moveTo(tx2 - 9, ty2); ctx.lineTo(tx2, ty2 - 22); ctx.lineTo(tx2 + 9, ty2);
-    ctx.closePath(); ctx.fill();
-  }
   // The route: pale casing under dashed ink, village gate to summit lantern,
   // so labels crossing it stay readable (R3 review).
   for (const [style, width] of [['rgba(255,251,238,0.85)', 11], ['#a33b2a', 5]]) {
@@ -157,7 +159,7 @@ export function drawMapScreen(ctx, state) {
   // optimisation round 2): solid warm ink over a pale casing, drawn
   // before the quest diamond and YOU ring so neither breaks it — the
   // map reads as the same junction the cover stands at, by shape.
-  for (const [style, width] of [['rgba(255,251,238,0.95)', 13], ['#d98a3a', 6]]) {
+  for (const [style, width] of [['rgba(255,251,238,0.95)', 13], ['#82758c', 6]]) {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
     ctx.beginPath();

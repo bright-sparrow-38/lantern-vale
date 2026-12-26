@@ -4,19 +4,15 @@
 // data and mutates nothing. Depends on render.js primitives and world.js
 // data; main.js decides when each overlay is drawn.
 import { VIEW, roundRect, drawLanternGlow, drawLanternDim } from './render.js';
-import { WORLD, REGIONS, LANDMARKS, QUESTS } from './world.js';
+import { WORLD, REGIONS, LANDMARKS, QUESTS, LANTERN_TOTAL, CREATURES } from './world.js';
 
 const INK = '#fff7e0';
 const PANEL = 'rgba(18,36,30,0.72)';
+const shrineLightQuest = QUESTS.find((quest) => quest.id === 20);
 
 export function drawQuestPanel(ctx, state) {
   const quest = state.quest;
-  // Two lines only (GPT optimisation round): at contact-sheet size the
-  // panel must not eat the scene — quest line, then the objective in
-  // big type. Progress counts live on the map ledger, the distance
-  // rides beside the quest diamond itself, and the toast is its own
-  // transient pill, so nothing here repeats what the frame shows.
-  const x = 26, y = 24, w = 372, h = 98;
+  const x = 26, y = 24, w = 372, h = state.coverPose ? 112 : 98;
   ctx.fillStyle = PANEL;
   roundRect(ctx, x, y, w, h, 16); ctx.fill();
   ctx.strokeStyle = 'rgba(255,217,122,0.65)';
@@ -36,6 +32,10 @@ export function drawQuestPanel(ctx, state) {
     ctx.font = `700 ${titleSize}px system-ui, sans-serif`;
   }
   ctx.fillText(quest.title, x + 72, y + 76);
+  if (state.coverPose) {
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(`${state.questsDone} done · Lanterns ${state.lanternsLit}/${LANTERN_TOTAL} · Creatures ${state.creaturesMet}/${CREATURES.length}`, x + 72, y + 98, w - 88);
+  }
 }
 
 export function drawCompass(ctx, state) {
@@ -70,10 +70,10 @@ export function drawMinimap(ctx, state) {
   ctx.lineWidth = 2;
   roundRect(ctx, x, y, w, h, 16); ctx.stroke();
   const mapX = (wx) => x + 18 + (wx + WORLD.width / 2) / WORLD.width * (w - 36);
-  const mapY = (wz) => y + h - 20 - wz / WORLD.length * (h - 52);
+  const mapY = (wz) => y + h - 24 - wz / WORLD.length * (h - 68);
   // Everything geographic clips to the panel's rounded corners.
   ctx.save();
-  roundRect(ctx, x + 6, y + 34, w - 12, h - 44, 12);
+  roundRect(ctx, x + 6, y + 37, w - 12, h - 49, 12);
   ctx.clip();
   // Region bands, saturated enough to tell the four regions apart, each
   // with its own ground texture so the minimap reads as terrain, not
@@ -108,11 +108,6 @@ export function drawMinimap(ctx, state) {
         ctx.beginPath(); ctx.arc(tx, ty, 1.8, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // Tiny region tag down the left edge of each band.
-    ctx.fillStyle = 'rgba(20,40,30,0.62)';
-    ctx.font = '800 11px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(r.name.split(' ').pop().toUpperCase(), x + 14, mapY(r.zFrom) - 7);
   });
   // Mirror Lake water and the falls stream feeding it, big enough that
   // the minimap shows a place to the left, not just a line north.
@@ -126,6 +121,17 @@ export function drawMinimap(ctx, state) {
   ctx.moveTo(mapX(66), mapY(625));
   ctx.quadraticCurveTo(mapX(28), mapY(588), mapX(-34), mapY(592));
   ctx.stroke();
+  ctx.font = '900 13px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  for (const region of REGIONS) {
+    const label = region.name.split(' ').pop().toUpperCase();
+    const labelY = mapY((region.zFrom + region.zTo) / 2) + 5;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#fff7e0';
+    ctx.strokeText(label, x + 18, labelY);
+    ctx.fillStyle = '#203d38';
+    ctx.fillText(label, x + 18, labelY);
+  }
   // The route: white casing under a bold dashed line, village to summit.
   for (const [style, width] of [['rgba(255,251,238,0.9)', 7], ['#a33b2a', 3.6]]) {
     ctx.strokeStyle = style;
@@ -143,7 +149,7 @@ export function drawMinimap(ctx, state) {
   // optimisation round 2): the fork-to-pier spur the cover is riding
   // is lifted bright so the minimap proves the same choice, the falls
   // spur stays quieter dashed.
-  for (const [style, width, dash] of [['rgba(255,251,238,0.9)', 6, []], ['#d98a3a', 3.2, []]]) {
+  for (const [style, width, dash] of [['rgba(255,251,238,0.9)', 6, []], ['#82758c', 3.2, []]]) {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
     ctx.setLineDash(dash);
@@ -176,7 +182,7 @@ export function drawMinimap(ctx, state) {
   }
   const qx = mapX(state.quest.x), qy = mapY(state.quest.z);
   // Quest star breathes a soft ring so the eye finds the goal first.
-  const pulse = 17 + Math.sin(state.time * 3) * 3;
+  const pulse = 11 + Math.sin(state.time * 3) * 2;
   ctx.strokeStyle = 'rgba(255,214,90,0.75)';
   ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.arc(qx, qy, pulse, 0, Math.PI * 2); ctx.stroke();
@@ -185,10 +191,8 @@ export function drawMinimap(ctx, state) {
   ctx.lineWidth = 2;
   // Same gold diamond as the cover marker and the full map (GPT
   // optimisation round 2): one quest symbol everywhere.
-  diamond(ctx, qx, qy, 13);
+  diamond(ctx, qx, qy, 9);
   ctx.fill(); ctx.stroke();
-  // Player arrow with a white ring so it never gets lost, plus a view
-  // cone showing which way the rider faces on the road.
   const px = mapX(state.player.x), py = mapY(state.player.z);
   const cone = ctx.createRadialGradient(px, py, 4, px, py, 44);
   cone.addColorStop(0, 'rgba(255,255,255,0.5)');
@@ -198,23 +202,21 @@ export function drawMinimap(ctx, state) {
   ctx.moveTo(px, py);
   ctx.arc(px, py, 44, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#1d5f66';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(px, py - 12); ctx.lineTo(px - 8, py + 9); ctx.lineTo(px + 8, py + 9);
+  ctx.moveTo(px, py - 7); ctx.lineTo(px - 6, py + 6); ctx.lineTo(px + 6, py + 6);
   ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore(); // geographic clip ends; the title sits on the panel
   ctx.fillStyle = INK;
   ctx.font = '800 17px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('VALE MAP · M', x + w / 2, y + 24);
+  ctx.textAlign = 'left';
+  ctx.fillText('VALE MAP', x + 17, y + 25);
   ctx.fillStyle = '#ffd65a';
   ctx.font = '800 15px system-ui, sans-serif';
-  ctx.fillText('N ↑', x + w - 40, y + 24);
+  ctx.textAlign = 'right';
+  ctx.fillText('M   ·   N ↑', x + w - 17, y + 25);
 }
 
 // The one quest symbol: gold diamond, cover marker to map legend.
@@ -240,19 +242,20 @@ export function star(ctx, x, y, rOuter, rInner) {
 
 export function drawDecisionBadges(ctx, state) {
   const lightShrine = !state.nearTalk && state.nearShrineLight && state.oil >= 1;
+  const shrineDistance = Math.hypot(shrineLightQuest.x - state.player.x, shrineLightQuest.z - state.player.z);
   const shrineAhead = !state.nearShrineLight && state.nearFight && state.quest.id === 14 &&
-    !state.litLanterns.includes(20) && state.oil >= 1;
+    shrineDistance > 26 && !state.litLanterns.includes(shrineLightQuest.id) && state.oil >= 1;
   const badges = [
     ['E', lightShrine ? 'Light shrine · 1 oil' : state.nearTalk ? 'Talk' : 'Light',
       state.nearTalk || state.nearLight, lightShrine ? 248 : 148],
-    ['F', 'Gather', state.nearGather, 148, !shrineAhead],
+    ['F', 'Gather', state.nearGather, 148],
+    ['E', 'Light shrine · 1 oil', shrineAhead, 270, false, `At shrine · ${Math.round(shrineDistance)}m`],
     ['⚔', 'Fight', state.nearFight, 148],
   ].filter((badge) => badge[2]);
-  if (shrineAhead) badges.unshift(['E', 'Light shrine · 1 oil', true, 244]);
   const bh = 54, gap = 12;
   let x = VIEW.w - 26 - badges.reduce((width, badge) => width + badge[3], 0) - gap * Math.max(0, badges.length - 1);
   const y = VIEW.h - 74;
-  for (const [key, label, , bw, active = true] of badges) {
+  for (const [key, label, , bw, active = true, detail] of badges) {
     if (active) {
       // A soft halo lifts the live action off the grass.
       ctx.save();
@@ -273,8 +276,14 @@ export function drawDecisionBadges(ctx, state) {
     ctx.textAlign = 'center';
     if (key) ctx.fillText(key, x + 34, y + 37);
     ctx.fillStyle = active ? '#3d2700' : '#fff7e0';
-    ctx.font = '700 23px system-ui, sans-serif';
-    ctx.fillText(label, x + bw / 2 + (key ? 18 : 0), y + 37, bw - (key ? 64 : 24));
+    ctx.font = `700 ${detail ? 21 : 23}px system-ui, sans-serif`;
+    const labelX = x + bw / 2 + (key ? 18 : 0);
+    ctx.fillText(label, labelX, y + (detail ? 24 : 37), bw - (key ? 64 : 24));
+    if (detail) {
+      ctx.fillStyle = '#ffe1a8';
+      ctx.font = '700 16px system-ui, sans-serif';
+      ctx.fillText(detail, labelX, y + 44);
+    }
     x += bw + gap;
   }
 }

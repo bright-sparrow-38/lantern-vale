@@ -238,6 +238,11 @@ function distTo(x, z) {
   return Math.hypot(x - state.player.x, z - state.player.z);
 }
 
+function recoilsFromAura(beast, distance) {
+  const aura = 26;
+  return distance < aura || (beast.recoiling && distance < aura + 6);
+}
+
 const shrineLight = QUESTS.find((q) => q.id === 20);
 const nearUnlitShrine = () => state.quest.id >= 14 && state.quest.id < shrineLight.id &&
   !state.litLanterns.includes(shrineLight.id) && distTo(shrineLight.x, shrineLight.z) <= 26;
@@ -355,13 +360,12 @@ function update(dt) {
   // Shadow beasts hunt the rider but cannot enter the lantern aura:
   // inside its radius the light itself pushes them back, smoking. That
   // is what lighting lanterns is for (R3 review, third round).
-  const AURA = 26;
   for (const beast of state.beasts) {
     if (beast.hp <= 0) { beast.recoiling = false; continue; }
     const d = Math.max(0.001, distTo(beast.x, beast.z));
     // Hysteresis: once driven out, it stays out past the ring instead of
     // flickering on the boundary.
-    if (d < AURA || (beast.recoiling && d < AURA + 6)) {
+    if (recoilsFromAura(beast, d)) {
       beast.recoiling = true;
       // Dead-centre overlap has no push direction; shove it north out of
       // the light instead of leaving it stuck inside the aura.
@@ -503,6 +507,7 @@ function applyShot(name) {
   };
   if (name === 'play') {
     midJourney();
+    state.coverPose = true;
     state.camX = state.player.x * 0.82 + 4;
     state.moving = true;
     state.speed = 26;
@@ -520,8 +525,9 @@ function applyShot(name) {
     state.nearGather = true;
     state.nearFight = true;
     const beast = state.beasts.find((b) => b.questId === state.quest.id);
-    Object.assign(beast, { x: -7, z: 522, hp: beast.maxHp, recoiling: false });
+    Object.assign(beast, { x: -7, z: 515, hp: beast.maxHp, recoiling: false });
     fight();
+    beast.recoiling = recoilsFromAura(beast, distTo(beast.x, beast.z));
     state.quest = { ...state.quest, x: beast.x, z: beast.z };
     state.toast = '';
     state.toastUntil = 0;

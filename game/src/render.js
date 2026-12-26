@@ -63,6 +63,7 @@ function puff(ctx, x, y, r) {
 // Slight parallax against camera x sells the depth.
 export function drawBackdrop(ctx, cam) {
   const px = -cam.x * 0.55;
+  const summitX = VIEW.cx + px * 0.3;
   // Farthest range, washed pale by distance, behind everything.
   ctx.fillStyle = '#a8c8e4';
   ctx.beginPath();
@@ -81,21 +82,6 @@ export function drawBackdrop(ctx, cam) {
     ctx.lineTo(x + px * 0.22 - 12, y + 34);
     ctx.closePath(); ctx.fill();
   }
-  // The Summit Lantern burns on the horizon: the far goal, always visible,
-  // its beam tying the road's vanishing point to the end of the journey.
-  const summitX = VIEW.cx + px * 0.3;
-  // Wide faint halo under a bright core so the shrine pillar reads as the
-  // road's destination even at thumbnail size (R3 review).
-  const halo = ctx.createLinearGradient(0, 104, 0, VIEW.horizon);
-  halo.addColorStop(0, 'rgba(255,214,90,0)');
-  halo.addColorStop(1, 'rgba(255,214,90,0.28)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(summitX - 22, 104, 44, VIEW.horizon - 104);
-  const beam = ctx.createLinearGradient(0, 104, 0, VIEW.horizon);
-  beam.addColorStop(0, 'rgba(255,230,140,0.15)');
-  beam.addColorStop(1, 'rgba(255,214,90,0.75)');
-  ctx.fillStyle = beam;
-  ctx.fillRect(summitX - 8, 104, 16, VIEW.horizon - 104);
   // Far snow range across the whole horizon, contrast lowered so the
   // quest marker stays the brightest gold in frame (GPT 9-point round).
   ctx.fillStyle = '#7fa8cc';
@@ -386,34 +372,6 @@ export function drawGround(ctx, cam, state) {
         ctx.fill();
       }
     }
-    // Spur paths leave the main road for the pier (west) and the falls
-    // (east): the world offers a choice of routes, and the ground says
-    // so (GPT review: prove leaving the road is worth it).
-    const spurs = [
-      { z0: 500, z1: 542, x1: -38 }, // to Mirror Lake Pier
-      { z0: 575, z1: 622, x1: 58 },  // to Silver Falls
-    ];
-    for (const sp of spurs) {
-      const west = sp.x1 < 0, from = Math.max(z, sp.z0), to = Math.min(z + step, sp.z1);
-      if (from >= to) continue;
-      const cxAt = (zz) => {
-        const depth = zz - sp.z0;
-        const t = west ? depth / (24 + Math.sqrt(576 - 6 * depth)) : depth / (sp.z1 - sp.z0);
-        return west ? 2 * (1 - t) * t * -20 + t * t * sp.x1 : sp.x1 * t;
-      };
-      // West spur reads from the rider's feet: pale rim, saturated core,
-      // so the fork split is visible without the minimap (judge round).
-      const layers = [[6.4, '#fffbee'], [5.1, west ? '#e09540' : fallsLit ? '#f5cc80' : '#c48a49']];
-      for (const [width, color] of layers) {
-        ctx.fillStyle = mixColor(color, '#e6e2c8', fog * 0.7);
-        ctx.beginPath();
-        for (const [depth, side] of [[to, -1], [to, 1], [from, 1], [from, -1]]) {
-          const point = project(cam, cxAt(depth) + side * width, depth);
-          ctx.lineTo(point.x, point.y);
-        }
-        ctx.closePath(); ctx.fill();
-      }
-    }
     // Mirror Lake water on the west side of its region. The shoreline
     // curves — a bay, not a ruler edge — and the sand follows it, so
     // the spur visibly bends around the water (continue-9 review).
@@ -459,6 +417,36 @@ export function drawGround(ctx, cam, state) {
           const point = project(cam, shoreX(depth) + offset, depth);
           const rise = offset >= 5.2 ? height * Math.min(1, Math.abs(depth - 542) / 12) : 0;
           ctx.lineTo(point.x, point.y - rise * point.scale);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    // Spur paths leave the main road for the pier (west) and the falls
+    // (east): the world offers a choice of routes, and the ground says
+    // so (GPT review: prove leaving the road is worth it).
+    const spurs = [
+      { z0: 500, z1: 542, x1: -38 }, // to Mirror Lake Pier
+      { z0: 575, z1: 622, x1: 58 },  // to Silver Falls
+    ];
+    for (const sp of spurs) {
+      const west = sp.x1 < 0, from = Math.max(z, sp.z0), to = Math.min(z + step, sp.z1);
+      if (from >= to) continue;
+      const cxAt = (zz) => {
+        const depth = zz - sp.z0;
+        const t = west ? depth / (24 + Math.sqrt(576 - 6 * depth)) : depth / (sp.z1 - sp.z0);
+        return west ? 2 * (1 - t) * t * -20 + t * t * sp.x1 : sp.x1 * t;
+      };
+      // West spur reads from the rider's feet: pale rim, saturated core,
+      // so the fork split is visible without the minimap (judge round).
+      const layers = west
+        ? [[6.4, '#a96638'], [5.9, '#f3cd91'], [5.1, '#df914b']]
+        : [[6.4, '#fffbee'], [5.1, fallsLit ? '#f5cc80' : '#c48a49']];
+      for (const [width, color] of layers) {
+        ctx.fillStyle = mixColor(color, west ? '#d8ad7a' : '#e6e2c8', fog * 0.7);
+        ctx.beginPath();
+        for (const [depth, side] of [[to, -1], [to, 1], [from, 1], [from, -1]]) {
+          const point = project(cam, cxAt(depth) + side * width, depth);
+          ctx.lineTo(point.x, point.y);
         }
         ctx.closePath(); ctx.fill();
       }
@@ -697,9 +685,9 @@ export function drawCrescentArch(ctx, x, y, size) {
   ctx.translate(x, y);
   ctx.scale(size, size);
   const stone = ctx.createLinearGradient(-0.45, 0, 0.75, -0.6);
-  stone.addColorStop(0, '#243e51');
-  stone.addColorStop(0.58, '#385a68');
-  stone.addColorStop(1, '#68888c');
+  stone.addColorStop(0, '#3c4d62');
+  stone.addColorStop(0.58, '#4d6379');
+  stone.addColorStop(1, '#687f91');
   ctx.fillStyle = stone;
   ctx.beginPath();
   ctx.moveTo(-0.68, 0);
@@ -715,7 +703,7 @@ export function drawCrescentArch(ctx, x, y, size) {
   ctx.bezierCurveTo(-0.10, -0.89, -0.43, -0.61, -0.38, -0.36);
   ctx.lineTo(-0.23, 0);
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#76979c';
+  ctx.fillStyle = '#a9c1cf';
   ctx.beginPath();
   ctx.moveTo(-0.66, -0.59);
   ctx.bezierCurveTo(-0.51, -1.22, 0.40, -1.02, 0.73, -1.24);
@@ -728,20 +716,20 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   const p = project(cam, lm.x, lm.z);
   if (!p || p.dz > 460) return;
   const u = p.scale; // pixels per world unit here
-  shadowEllipse(ctx, p, 16 * u);
+  shadowEllipse(ctx, p, (lm.kind === 'stoneArch' ? 11 : 16) * u);
   // A lit landmark lantern throws a visible ring of safe light on the
   // ground; unlit ones throw nothing. The core loop, readable at a glance:
   // light the lantern, the dark pulls back (R3 review, third round).
   const lit = lm.lanternQuestId !== null && state.litLanterns.includes(lm.lanternQuestId);
   if (lit) {
     const rr = Math.min(190, 30 * u);
-    const ring = ctx.createRadialGradient(p.x, p.y, rr * 0.1, p.x, p.y, rr);
-    ring.addColorStop(0, 'rgba(255,220,130,0.55)');
-    ring.addColorStop(0.75, 'rgba(255,205,100,0.28)');
-    ring.addColorStop(1, 'rgba(255,205,100,0)');
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(1, 0.3);
+    const ring = ctx.createRadialGradient(0, 0, rr * 0.1, 0, 0, rr);
+    ring.addColorStop(0, 'rgba(255,220,130,0.68)');
+    ring.addColorStop(0.75, 'rgba(255,205,100,0.35)');
+    ring.addColorStop(1, 'rgba(255,205,100,0)');
     ctx.fillStyle = ring;
     ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,226,150,0.8)';
@@ -752,7 +740,7 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
     ctx.setLineDash([]);
   }
   if (lm.kind === 'stoneArch') {
-    drawCrescentArch(ctx, p.x, p.y, 44 * u);
+    drawCrescentArch(ctx, p.x, p.y, 34 * u);
   } else if (lm.kind === 'gate' || lm.kind === 'arch') {
     const w = 30 * u, h = 24 * u;
     const post = lm.kind === 'gate' ? '#a33b2a' : '#3f9e57';
@@ -813,6 +801,15 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
   } else if (lm.kind === 'shrine' || lm.kind === 'summit') {
     const w = (lm.kind === 'summit' ? 22 : 18) * u;
     const h = (lm.kind === 'summit' ? 30 : 20) * u;
+    if (lit || (lm.kind === 'shrine' && state.quest.id >= 14 && state.quest.id <= 20)) {
+      const base = p.y - h * 1.12;
+      const beamH = Math.min(180, h * 1.8);
+      const beam = ctx.createLinearGradient(0, base - beamH, 0, base);
+      beam.addColorStop(0, 'transparent');
+      beam.addColorStop(1, lit ? 'rgba(255,224,135,0.85)' : 'rgba(217,246,255,0.83)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(p.x - w * 0.12, base - beamH, w * 0.24, beamH);
+    }
     ctx.fillStyle = '#9fb4c0';
     for (let i = 0; i < 3; i++) {
       ctx.fillRect(p.x - w * (0.62 - i * 0.14), p.y - h * 0.14 * (i + 1), w * (1.24 - i * 0.28), h * 0.14);
@@ -908,7 +905,7 @@ export function drawLandmark(ctx, cam, lm, state, showLabel = true) {
     const label = `${lm.label} · ${Math.round(p.dz)}m away`;
     ctx.font = `600 ${Math.max(13, Math.min(21, 340 / p.dz * 10))}px system-ui, sans-serif`;
     const tw = ctx.measureText(label).width;
-    let ly = p.y - (lm.kind === 'stoneArch' ? 48 : 34) * u - 30;
+    let ly = p.y - (lm.kind === 'stoneArch' ? 42 : 34) * u - 30;
     // The plate hugs its landmark's projected spot, clamped only by the
     // screen edge and the minimap — never dragged to centre frame, where
     // it stacked with the region plate (GPT re-review).
@@ -965,7 +962,7 @@ export function drawForkSignpost(ctx, cam, state) {
     // Boards and icons sized to read at contact-sheet scale: the choice
     // must survive without its small print (continue-9 review).
     const bw = 11.6 * u, bh = 2.58 * u;
-    const x0 = dir < 0 ? p.x - 1.1 * u : p.x;
+    const x0 = dir < 0 ? p.x - 2.1 * u : p.x;
     ctx.fillStyle = fill;
     ctx.beginPath();
     if (dir < 0) {
@@ -1011,8 +1008,8 @@ export function drawForkSignpost(ctx, cam, state) {
       ctx.lineTo(ix + s * 0.55 * uu, iy - 0.05 * uu);
       ctx.stroke();
     }
-  }, wraith?.hp > 0 ? `FIGHT · ${wraith.hp} ${wraith.hp === 1 ? 'STRIKE' : 'STRIKES'}` : 'WRAITH REPELLED',
-  state.quest.id <= 14 ? state.quest.id === 14 ? 'Opens Falls quest' : 'Repel the lake wraith' : 'Wraith driven off');
+  }, wraith?.hp > 0 ? `WRAITH · ${wraith.hp} ${wraith.hp === 1 ? 'STRIKE' : 'STRIKES'}` : 'WRAITH REPELLED',
+  state.quest.id <= 14 ? state.quest.id === 14 ? 'Lake Pier · Opens Falls quest' : 'Repel the lake wraith' : 'Wraith driven off');
   board(p.y - 4.65 * u, 1, '#714623', (ix, iy, uu) => {
     (fallsLit && !shrineEarly ? drawLanternGlow : drawLanternDim)(ctx, ix - 0.38 * uu, iy, 0.72 * uu);
     if (fallsLit && !shrineEarly) return;
@@ -1023,7 +1020,7 @@ export function drawForkSignpost(ctx, cam, state) {
     ctx.quadraticCurveTo(ix + 0.24 * uu, iy + 0.1 * uu, ix + 0.62 * uu, iy - 0.62 * uu);
     ctx.fill();
   }, shrineEarly ? '1 OIL · LIGHT SHRINE' : fallsLit ? 'FALLS LIT' : '1 OIL · LIGHT FALLS',
-  sharedOil ? 'Safe light ahead · Falls waits' : state.oil === 0 && (!fallsLit || shrineEarly) ? 'Q: 2 herbs → 1 oil' :
+  sharedOil ? 'North road · last oil, Falls waits' : state.oil === 0 && (!fallsLit || shrineEarly) ? 'Q: 2 herbs → 1 oil' :
     shrineEarly ? 'Light it before its quest' : fallsLit ? 'Silver Falls lantern burning' : 'Silver Falls lantern');
   ctx.restore();
 }
@@ -1149,6 +1146,7 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   const breathe = Math.sin(state.time * 2.2) * h * 0.03;
   const hit = state.strike?.beast === beast ? strikeForce(state) : 0;
   const away = hit ? state.strike.direction : Math.sign(beast.x - state.player.x);
+  const lakeWraith = beast.questId === 14;
   ctx.save();
   // Recoiling from lantern light: smoke sheds off its back and it leans
   // away from the ring it cannot enter (R3 review, third round).
@@ -1165,20 +1163,26 @@ export function drawShadowBeast(ctx, cam, beast, state) {
       ctx.closePath(); ctx.fill();
     }
     ctx.globalAlpha = 1;
-  } else if (beast.recoiling) {
+  }
+  if (beast.recoiling) {
     for (let i = 0; i < 7; i++) {
-      const sx = p.x - w * 0.36 + i * w * 0.13 + Math.sign(beast.x - state.player.x) * w * (i % 3) * 0.12;
-      const sy = p.y - h * (0.88 + (i % 3) * 0.26) - Math.sin(state.time * 3 + i * 1.7) * h * 0.05;
-      ctx.fillStyle = 'rgba(52,52,84,0.62)';
-      ctx.beginPath(); ctx.arc(sx, sy, w * (0.16 + (i % 2) * 0.07), 0, Math.PI * 2); ctx.fill();
+      const sx = p.x + away * w * (0.28 + i * 0.085);
+      const sy = p.y - h * (0.72 + i * 0.067) - Math.sin(state.time * 3 + i * 1.7) * h * 0.08;
+      ctx.fillStyle = `rgba(65,67,105,${0.56 - i * 0.055})`;
+      ctx.beginPath(); ctx.ellipse(sx, sy, w * (0.12 + i * 0.011), h * 0.13, -away * 0.45, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(24,24,44,0.4)';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    if (!lakeWraith) {
+      ctx.fillStyle = 'rgba(24,24,44,0.4)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.62, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    }
     // No amber chevrons (GPT optimisation round 2): the quest diamond
     // already marks the target; a second set of arrows pointing at it
     // only made the cover argue with itself.
   }
-  shadowEllipse(ctx, p, w * 0.52);
+  if (lakeWraith) {
+    ctx.fillStyle = 'rgba(90,56,37,0.26)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.49, w * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+  } else shadowEllipse(ctx, p, w * 0.52);
   const recoil = hit || (beast.recoiling ? 0.48 : 0);
   const lean = away * 0.51 * recoil;
   ctx.fillStyle = '#2a2a42';
@@ -1376,13 +1380,15 @@ export function drawHero(ctx, state, cam) {
   const west = target ? state.strike.direction < 0 : state.riderWest;
   // The lantern aura: a warm ring of safe light around the rider.
   // Shadow beasts stop at its edge — the loop made visible.
-  const auraX = 742, auraY = VIEW.h - 140;
+  const heroX = state.coverPose ? 770 : 742;
+  const heroY = VIEW.h - (state.coverPose ? 166 : 118);
+  const auraX = heroX, auraY = heroY - 22;
   ctx.save();
   ctx.translate(auraX, auraY);
   ctx.scale(1, 0.3);
   const aura = ctx.createRadialGradient(0, 0, 36, 0, 0, 248);
-  aura.addColorStop(0, 'rgba(255,224,145,0.5)');
-  aura.addColorStop(0.72, 'rgba(255,205,100,0.24)');
+  aura.addColorStop(0, 'rgba(255,224,145,0.62)');
+  aura.addColorStop(0.72, 'rgba(255,205,100,0.32)');
   aura.addColorStop(1, 'rgba(255,205,100,0)');
   ctx.fillStyle = aura;
   ctx.beginPath(); ctx.arc(0, 0, 248, 0, Math.PI * 2); ctx.fill();
@@ -1395,8 +1401,9 @@ export function drawHero(ctx, state, cam) {
   // visibly doing the holding-back (GPT optimisation round 3).
   const beastNear = state.beasts.find((b) => b.hp > 0 && b.recoiling &&
     Math.hypot(b.x - state.player.x, b.z - state.player.z) < 36);
-  if (beastNear) {
-    const facing = Math.atan2((state.player.z - beastNear.z) * 0.34, beastNear.x - state.player.x);
+  const threat = beastNear && project(cam, beastNear.x, beastNear.z);
+  if (threat) {
+    const facing = Math.atan2((threat.y - auraY) / 0.3, threat.x - auraX);
     ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(255,205,100,0.9)';
     ctx.lineWidth = 13;
@@ -1409,10 +1416,11 @@ export function drawHero(ctx, state, cam) {
   ctx.restore();
   ctx.setLineDash([]);
   ctx.save();
-  ctx.translate(742, VIEW.h - 118);
+  ctx.translate(heroX, heroY);
   // Body pitch rocks with the gait: a gallop the still frame can prove.
   ctx.rotate(west ? -0.10 : state.moving ? Math.sin(state.gaitPhase || 0) * 0.022 : 0);
-  ctx.scale(west ? -0.56 : 0.56, 0.56);
+  const heroScale = state.coverPose ? 0.54 : 0.56;
+  ctx.scale(west ? -heroScale : heroScale, heroScale);
   ctx.translate(-VIEW.w / 2, -VIEW.h);
   const cx = VIEW.w / 2;
   const baseY = VIEW.h + 26;
@@ -1486,7 +1494,7 @@ export function drawHero(ctx, state, cam) {
   // bobs against the gait and the ears pin back at speed: posture a
   // still frame can honestly prove (continue-9 round).
   ctx.save();
-  ctx.translate(0, state.moving ? Math.sin(gait + 0.9) * 7 : 0);
+  ctx.translate(state.coverPose ? 45 : 0, state.moving ? Math.sin(gait + 0.9) * 7 : 0);
   ctx.fillStyle = '#c98a4b';
   ctx.beginPath();
   ctx.ellipse(cx + 118, y - 310, 52, 104, -0.42, 0, Math.PI * 2);
@@ -1548,7 +1556,7 @@ export function drawHero(ctx, state, cam) {
   }
   ctx.restore(); // head bob ends; the rider keeps his own rhythm
   ctx.save();
-  if (target) { ctx.translate(cx, y - 196); ctx.rotate(0.65 * force); ctx.translate(-cx, 196 - y); }
+  if (target) { ctx.translate(cx, y - 196); ctx.rotate((state.coverPose ? 0.52 : 0.65) * force); ctx.translate(-cx, 196 - y); }
   // Rider: teal cloak from behind, hood down, red scarf streaming.
   const cloak = ctx.createLinearGradient(cx - 90, y - 470, cx + 90, y - 200);
   cloak.addColorStop(0, '#2e8a8a');
@@ -1618,6 +1626,7 @@ export function drawHero(ctx, state, cam) {
   else {
     const flank = ctx.getTransform().inverse().transformPoint({ x: target.x - state.strike.direction * target.scale * 3.5, y: target.y - target.scale * 3.6 });
     ctx.translate(handX, handY); ctx.rotate(Math.atan2(flank.y - handY, flank.x - handX));
+    if (state.coverPose) ctx.scale(Math.hypot(flank.x - handX, flank.y - handY) / 216, 1);
     ctx.strokeStyle = `rgba(255,207,107,${force})`; ctx.lineWidth = 8;
     ctx.beginPath(); ctx.moveTo(-55, 110); ctx.quadraticCurveTo(92, 155, 234, 0); ctx.stroke();
     ctx.strokeStyle = '#563b31'; ctx.lineWidth = 13;
