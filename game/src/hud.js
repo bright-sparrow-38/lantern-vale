@@ -124,7 +124,7 @@ export function drawMinimap(ctx, state) {
   ctx.font = '900 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
   for (const region of REGIONS) {
-    const label = region.name.split(' ').pop().toUpperCase();
+    const label = region.id === 'bamboo' ? 'BAMBOO' : region.name.split(' ').pop().toUpperCase();
     const labelY = mapY((region.zFrom + region.zTo) / 2) + 5;
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#fff7e0';
@@ -216,7 +216,7 @@ export function drawMinimap(ctx, state) {
   ctx.fillStyle = '#ffd65a';
   ctx.font = '800 15px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('M   ·   N ↑', x + w - 17, y + 25);
+  ctx.fillText('M · N ↑', x + w - 26, y + 25);
 }
 
 // The one quest symbol: gold diamond, cover marker to map legend.
@@ -249,7 +249,7 @@ export function drawDecisionBadges(ctx, state) {
     ['E', lightShrine ? 'Light shrine · 1 oil' : state.nearTalk ? 'Talk' : 'Light',
       state.nearTalk || state.nearLight, lightShrine ? 248 : 148],
     ['F', 'Gather', state.nearGather, 148],
-    ['E', 'Light shrine · 1 oil', shrineAhead, 270, false, `At shrine · ${Math.round(shrineDistance)}m`],
+    ['', 'Light shrine · 1 oil', shrineAhead, 270, false, `Ride ${Math.round(shrineDistance)}m ${shrineLightQuest.z >= state.player.z ? 'north' : 'south'} · then E`],
     ['⚔', 'Fight', state.nearFight, 148],
   ].filter((badge) => badge[2]);
   const bh = 54, gap = 12;

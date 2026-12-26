@@ -33,8 +33,8 @@ export function drawSky(ctx, state) {
   ctx.fillRect(0, 0, VIEW.w, VIEW.horizon + 60);
   // Sun with a soft halo, drifting across the sky with the day.
   const sunX = lerp(180, VIEW.w - 180, dayT);
-  const sunY = 150 - Math.sin(dayT * Math.PI) * 80;
-  const halo = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 130);
+  const sunY = 150 - Math.sin(dayT * Math.PI) * 80 + (state.coverPose ? 44 : 0);
+  const halo = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, state.coverPose ? 92 : 130);
   halo.addColorStop(0, 'rgba(255,244,190,0.95)');
   halo.addColorStop(0.25, 'rgba(255,226,150,0.55)');
   halo.addColorStop(1, 'rgba(255,226,150,0)');
@@ -674,6 +674,14 @@ export function drawScatter(ctx, cam, scatter, state) {
     if (!p || p.x < -220 || p.x > VIEW.w + 220) continue;
     if (item.kind === 'lanternPost') {
       drawLanternPost(ctx, p, item.s, item.tone, state && item.z <= state.player.z + 6);
+    } else if (state?.coverPose && item.kind === 'house') {
+      const roofHalf = 11.5 * 0.62 * p.scale * item.s;
+      if (p.x + roofHalf > VIEW.w - 40 && p.x - roofHalf < VIEW.w) {
+        const size = 0.82;
+        drawHouse(ctx, { ...p, x: Math.min(p.x, VIEW.w - 64 - roofHalf * size) }, item.s * size, item.tone);
+      } else {
+        drawHouse(ctx, p, item.s, item.tone);
+      }
     } else {
       SCATTER_DRAW[item.kind](ctx, p, item.s, item.tone);
     }
@@ -1065,13 +1073,16 @@ export function drawQuestMarker(ctx, cam, quest, state) {
   // optimisation round), not in the quest panel across the screen.
   const dist = Math.round(Math.hypot(quest.x - state.player.x, quest.z - state.player.z));
   ctx.font = '800 19px system-ui, sans-serif';
-  const label = `${dist}m`;
+  const coverWraith = state.coverPose && quest.kind === 'fight' && quest.id === 14;
+  const label = coverWraith ? `Lake Pier ${dist}m` : `${dist}m`;
   const tw = ctx.measureText(label).width;
+  const labelX = coverWraith ? p.x - tw / 2 - 10 : p.x + r + 8;
+  const labelY = coverWraith ? dy - r - 40 : dy - 15;
   ctx.fillStyle = 'rgba(20,34,28,0.62)';
-  roundRect(ctx, p.x + r + 8, dy - 15, tw + 20, 30, 15); ctx.fill();
+  roundRect(ctx, labelX, labelY, tw + 20, 30, 15); ctx.fill();
   ctx.fillStyle = '#ffd65a';
   ctx.textAlign = 'left';
-  ctx.fillText(label, p.x + r + 18, dy + 7);
+  ctx.fillText(label, labelX + 10, labelY + 22);
 }
 
 // The person a talk or deliver quest sends you to, standing at the marker
@@ -1117,21 +1128,28 @@ export function drawGatherNode(ctx, cam, node, state) {
   if (node.taken) return;
   const p = project(cam, node.x, node.z);
   if (!p || p.dz > 260) return;
-  const s = Math.max(4, 2.6 * p.scale);
+  const tucked = state.coverPose && node.name === 'Lotus Pod' && p.x > VIEW.cx && p.scale > 16;
+  const s = Math.max(4, (tucked ? 0.85 : 2.6) * p.scale);
+  if (tucked) {
+    p.x += s * 1.6;
+    ctx.strokeStyle = '#528f55';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x - s * 0.2, p.y); ctx.stroke();
+  }
   const pulse = 1 + Math.sin(state.time * 3 + node.x) * 0.18;
   const glow = ctx.createRadialGradient(p.x, p.y - s, 1, p.x, p.y - s, s * 3.4 * pulse);
-  glow.addColorStop(0, 'rgba(160,255,170,0.8)');
+  glow.addColorStop(0, tucked ? 'rgba(160,255,170,0.22)' : 'rgba(160,255,170,0.8)');
   glow.addColorStop(1, 'rgba(160,255,170,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(p.x - s * 4, p.y - s * 5, s * 8, s * 8);
-  ctx.fillStyle = '#b8ffb0';
+  ctx.fillStyle = tucked ? '#a7cf82' : '#b8ffb0';
   for (let i = 0; i < 5; i++) {
     const a = i * Math.PI * 2 / 5 - Math.PI / 2;
     ctx.beginPath();
     ctx.ellipse(p.x + Math.cos(a) * s * 0.55, p.y - s + Math.sin(a) * s * 0.55, s * 0.42, s * 0.24, a, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = '#ffe27a';
+  ctx.fillStyle = tucked ? '#dcc87a' : '#ffe27a';
   ctx.beginPath(); ctx.arc(p.x, p.y - s, s * 0.34, 0, Math.PI * 2); ctx.fill();
 }
 
@@ -1238,14 +1256,17 @@ export function drawShadowBeast(ctx, cam, beast, state) {
   }
   if (beast.hp < beast.maxHp) {
     ctx.transform(1, 0, lean, 1, -lean * p.y, 0);
-    const bw = w * 0.8;
-    ctx.fillStyle = 'rgba(20,20,30,0.78)';
-    roundRect(ctx, p.x - bw / 2 - 1.5, p.y - h - 20, bw + 3, 12, 5); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,247,224,0.85)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, p.x - bw / 2 - 1.5, p.y - h - 20, bw + 3, 12, 5); ctx.stroke();
+    const bw = w * 0.58;
+    const maneTop = h * (0.72 + Math.sin(Math.PI * 0.5) * 0.4);
+    const barX = p.x + lean * maneTop + away * recoil * w * 0.10 - bw / 2;
+    const barY = p.y - maneTop - 13;
+    ctx.fillStyle = 'rgba(20,20,30,0.88)';
+    roundRect(ctx, barX, barY, bw, 9, 4); ctx.fill();
+    ctx.strokeStyle = '#ffe5bc';
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.fillStyle = '#ff7a5c';
-    roundRect(ctx, p.x - bw / 2 + 1.5, p.y - h - 17, (bw - 3) * beast.hp / beast.maxHp, 6, 3); ctx.fill();
+    roundRect(ctx, barX + 2, barY + 2, (bw - 4) * beast.hp / beast.maxHp, 5, 2.5); ctx.fill();
   }
   ctx.restore();
 }
@@ -1624,25 +1645,32 @@ export function drawHero(ctx, state, cam) {
   ctx.beginPath(); ctx.moveTo(cx - 96, y - 262); ctx.quadraticCurveTo(cx + 20, y - 330, cx + 128, y - 398); ctx.stroke();
   if (!target) { ctx.beginPath(); ctx.moveTo(cx + 118, y - 272); ctx.quadraticCurveTo(cx + 132, y - 340, cx + 140, y - 398); ctx.stroke(); }
   else {
-    const flank = ctx.getTransform().inverse().transformPoint({ x: target.x - state.strike.direction * target.scale * 3.5, y: target.y - target.scale * 3.6 });
+    const flank = ctx.getTransform().inverse().transformPoint({ x: target.x - state.strike.direction * target.scale * 4.4, y: target.y - target.scale * 3.6 });
     ctx.translate(handX, handY); ctx.rotate(Math.atan2(flank.y - handY, flank.x - handX));
-    if (state.coverPose) ctx.scale(Math.hypot(flank.x - handX, flank.y - handY) / 216, 1);
-    ctx.strokeStyle = `rgba(255,207,107,${force})`; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(-55, 110); ctx.quadraticCurveTo(92, 155, 234, 0); ctx.stroke();
+    const reach = state.coverPose ? Math.hypot(flank.x - handX, flank.y - handY) / 216 : 1;
+    ctx.save(); ctx.scale(reach, 1);
+    ctx.fillStyle = `rgba(255,187,77,${force * 0.75})`;
+    ctx.beginPath(); ctx.moveTo(-55, 110); ctx.quadraticCurveTo(92, 179, 216, 0);
+    ctx.quadraticCurveTo(92, 125, -55, 110); ctx.fill();
+    ctx.strokeStyle = `rgba(255,238,183,${force})`; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-35, 115); ctx.quadraticCurveTo(96, 153, 216, 0); ctx.stroke();
     ctx.strokeStyle = '#563b31'; ctx.lineWidth = 13;
     ctx.beginPath(); ctx.moveTo(-23, 0); ctx.lineTo(40, 0); ctx.moveTo(15, -19); ctx.lineTo(15, 19); ctx.stroke();
     ctx.fillStyle = '#fff3cc'; ctx.beginPath(); ctx.moveTo(22, -10); ctx.lineTo(188, -7); ctx.lineTo(216, 0); ctx.lineTo(22, 10); ctx.fill();
+    ctx.restore();
+    ctx.translate(216 * reach, 0);
     // Impact burst where blade meets flank: contact, not just a swing.
     ctx.strokeStyle = `rgba(255,240,190,${force})`; ctx.lineCap = 'round';
-    for (const [ang, len, wid] of [[-0.9, 46, 7], [-0.35, 58, 8], [0.25, 52, 7], [0.8, 40, 6]]) {
+    for (const [ang, len, wid] of [[-1.4, 34, 4], [-0.55, 29, 4], [0.55, 33, 4], [1.5, 38, 5]]) {
       ctx.lineWidth = wid;
       ctx.beginPath();
-      ctx.moveTo(216 + Math.cos(ang) * 8, Math.sin(ang) * 8);
-      ctx.lineTo(216 + Math.cos(ang) * len, Math.sin(ang) * len);
+      ctx.moveTo(Math.cos(ang) * 20, Math.sin(ang) * 20);
+      ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
       ctx.stroke();
     }
     ctx.fillStyle = `rgba(255,252,230,${force})`;
-    ctx.beginPath(); ctx.arc(216, 0, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-25, 0); ctx.lineTo(-5, -5); ctx.lineTo(0, -22); ctx.lineTo(5, -5);
+    ctx.lineTo(19, 0); ctx.lineTo(5, 5); ctx.lineTo(0, 22); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
   // Saddle blanket under the cloak hem.

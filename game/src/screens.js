@@ -242,9 +242,12 @@ export function drawMapScreen(ctx, state) {
   // guessing whether it marks a place or the creature you are after.
   ctx.font = '800 19px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.strokeStyle = 'rgba(253,246,223,0.92)';
-  ctx.lineWidth = 5;
+  ctx.save();
+  ctx.strokeStyle = '#fdf6df';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 8;
   ctx.strokeText(state.quest.title, qx - 30, qy - 18);
+  ctx.restore();
   ctx.fillStyle = '#7a4d00';
   ctx.fillText(state.quest.title, qx - 30, qy - 18);
   const px = mapX(state.player.x), py = mapY(state.player.z);
@@ -253,7 +256,7 @@ export function drawMapScreen(ctx, state) {
   ctx.beginPath(); ctx.arc(px, py, 27, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = '#1d5f66';
   ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.arc(px, py, 27, 0, Math.PI * 2); ctx.stroke();
+  ctx.stroke();
   ctx.fillStyle = '#1d5f66';
   ctx.beginPath();
   ctx.moveTo(px, py - 21); ctx.lineTo(px - 13, py + 15); ctx.lineTo(px + 13, py + 15);
